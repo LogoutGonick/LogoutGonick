@@ -1,0 +1,5 @@
+dist/
+*.syso
+점검결과.txt
+/자료/
+nsmc*.json

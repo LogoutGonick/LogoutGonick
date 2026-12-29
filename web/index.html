@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>글지문</title>
+<style>
+:root{
+  --bg:#e9edec; --sheet:#f8faf9; --ink:#17211f; --sub:#566461; --line:#cbd4d1; --soft:#dde4e2;
+  --mark:#2a3f9d; --mark-soft:#d5dbf3; --anti:#a34a1c; --anti-soft:#f3dfd3; --focus:#2a3f9d;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121817; --sheet:#1b2322; --ink:#e4ebe9; --sub:#9aa9a5; --line:#34403d; --soft:#26302e;
+  --mark:#9aabf5; --mark-soft:#2c3763; --anti:#eb9a6c; --anti-soft:#4a2c1c; --focus:#9aabf5;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 "Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;display:flex;flex-direction:column;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+header{display:flex;align-items:center;gap:28px;padding:0 24px;border-bottom:1px solid var(--line);flex:none}
+h1{font-size:19px;margin:0;letter-spacing:-.02em}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:14px 12px 11px;cursor:pointer;color:var(--sub)}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--mark);font-weight:700}
+#stat{margin-left:auto;color:var(--sub);font-size:13.5px;text-align:right}
+main{flex:1;min-height:0;overflow:auto}
+section[hidden],[hidden]{display:none!important}
+#judge{display:grid;grid-template-columns:minmax(320px,5fr) minmax(400px,6fr);height:100%}
+.left{display:flex;flex-direction:column;padding:20px 24px;gap:14px;border-right:1px solid var(--line);min-height:0;overflow:auto}
+.right{padding:20px 24px 32px;overflow:auto;min-height:0}
+.modes{display:flex;border:1px solid var(--line);border-radius:6px;padding:3px;background:var(--sheet)}
+.modes label{flex:1;position:relative;text-align:center;cursor:pointer}
+.modes input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.modes span{display:block;border-radius:4px;padding:6px 2px;color:var(--sub)}
+.modes input:checked+span{background:var(--mark);color:var(--sheet);font-weight:700}
+.modes input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+#modeHint{margin-top:6px}
+label.cap,.cap{font-weight:700;font-size:15px}
+textarea{flex:1;min-height:200px;resize:none;background:var(--sheet);border:1px solid var(--line);border-radius:4px;padding:16px;font-size:16px;line-height:1.75;word-break:break-all}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--sub);font-size:13.5px}
+.btn{background:var(--sheet);border:1px solid var(--line);border-radius:4px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:var(--sub)}
+.btn.main{background:var(--mark);border-color:var(--mark);color:var(--sheet);font-weight:700}
+.btn:disabled{opacity:.5;cursor:default}
+input[type=text]{background:var(--sheet);border:1px solid var(--line);border-radius:4px;padding:7px 10px;width:150px}
+.save{border-top:1px solid var(--line);padding-top:14px}
+#ranks{list-style:none;margin:10px 0 0;padding:0}
+#ranks button{display:grid;grid-template-columns:minmax(80px,140px) 1fr 100px;gap:14px;align-items:center;width:100%;background:none;border:0;border-radius:4px;padding:7px 10px;margin:0 -10px;width:calc(100% + 20px);cursor:pointer;text-align:left}
+#ranks button:hover{background:var(--soft)}
+#ranks button[aria-pressed=true]{background:var(--sheet);box-shadow:inset 0 0 0 1px var(--line)}
+#ranks .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ranks .bar{height:12px;background:var(--soft);border-radius:2px;overflow:hidden}
+#ranks .bar i{display:block;height:100%;background:var(--mark);border-radius:2px}
+#ranks .p{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#ranks li:first-child .n,#ranks li:first-child .p{font-weight:700;font-size:20px}
+#ranks li:first-child .bar{height:18px}
+#ranks .out .bar i{background:var(--sub)}
+.note{background:var(--anti-soft);border-radius:4px;padding:9px 13px;margin:12px 0 0;font-size:14px}
+h2{font-size:16px;margin:26px 0 8px}
+h3{font-size:14.5px;margin:18px 0 6px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-weight:400;color:var(--sub);text-align:left;font-size:13px}
+th,td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:0;padding-left:12px}
+td b{font-weight:700}
+.val{background:var(--mark-soft);border-radius:3px;padding:1px 6px}
+.anti .val{background:var(--anti-soft)}
+.areas{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;align-items:center;font-size:14px}
+.axis{position:relative;height:10px;background:linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat}
+.axis i{position:absolute;top:0;height:100%;border-radius:2px}
+.page{max-width:1060px;margin:0 auto;padding:24px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:32px 40px}
+.people h2{margin:0}
+.words{margin:8px 0 0}
+.empty{max-width:46ch;margin:12vh auto 0;padding:0 24px}
+.empty h2{font-size:20px;margin-top:0}
+.path{background:var(--soft);border-radius:4px;padding:8px 12px;font-family:Consolas,"Malgun Gothic",monospace;font-size:14px;user-select:all}
+.lv{white-space:nowrap}
+.lv.bad{color:var(--anti);font-weight:700}
+.busy{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mark);margin-right:7px;animation:b 1s infinite alternate}
+@keyframes b{to{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.busy{animation:none}}
+@media (max-width:860px){#judge{grid-template-columns:1fr;height:auto}.left,.right{overflow:visible}.left{border-right:0}.people{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>글지문</h1>
+  <nav role="tablist">
+    <button role="tab" data-t="judge" aria-selected="true">판별</button>
+    <button role="tab" data-t="people" aria-selected="false">인물 지문</button>
+    <button role="tab" data-t="data" aria-selected="false">자료</button>
+  </nav>
+  <div id="stat" role="status"></div>
+</header>
+<main>
+<section id="judge">
+  <div class="left">
+    <div>
+      <div class="modes" role="radiogroup" aria-label="판별 모드" aria-describedby="modeHint">
+        <label><input type="radio" name="mode" value="style" checked autocomplete="off"><span>문체 판별</span></label>
+        <label><input type="radio" name="mode" value="practical" autocomplete="off"><span>실전 추정</span></label>
+      </div>
+      <div id="modeHint" class="muted" aria-live="polite">글의 표현과 구조를 비교합니다. 작성 빈도 가중치는 적용하지 않습니다.</div>
+    </div>
+    <label class="cap" for="txt">누가 썼는지 알고 싶은 글</label>
+    <textarea id="txt" spellcheck="false" placeholder="글을 그대로 붙여 넣으십시오.&#10;띄어쓰기, 오타, 엔터까지 원문 그대로여야 합니다."></textarea>
+    <div class="row muted"><span id="len">0자</span><button class="btn" id="clear" style="margin-left:auto">지우기</button></div>
+    <div class="save">
+      <div class="cap">정답이 밝혀졌다면 자료로 저장</div>
+      <div class="muted">저장한 글은 다음 판별부터 바로 쓰입니다.</div>
+      <div class="row" style="margin-top:8px">
+        <input type="text" id="who" list="names" placeholder="인물 이름" aria-label="인물 이름"><datalist id="names"></datalist>
+        <button class="btn" id="save">이 글 저장</button><span class="muted" id="saved" role="status"></span>
+      </div>
+    </div>
+  </div>
+  <div class="right" id="res"></div>
+</section>
+<section id="people" hidden><div class="page" id="ppl"></div></section>
+<section id="data" hidden><div class="page" id="dat"></div></section>
+</main>
+<script>
+"use strict";
+const K=new URLSearchParams(location.search).get("k")||"";
+const $=s=>document.querySelector(s);
+function h(tag,props,...kids){const e=document.createElement(tag);for(const k in props||{}){const v=props[k];if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="style")e.style.cssText=v;else e.setAttribute(k,v===true?"":v)}for(const c of kids.flat(9)){if(c==null||c===false)continue;e.append(c.nodeType?c:String(c))}return e}
+async function api(p,body){const r=await fetch(p,{method:body!==undefined?"POST":"GET",headers:{"X-Key":K,"Content-Type":"application/json"},body:body!==undefined?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||"처리하지 못했습니다");return j}
+const pct=p=>p<.01?"1% 미만":p>.99?"99% 이상":Math.round(p*100)+"%";
+const rate=p=>Math.round(p*100)+"%";
+let st={},last=null,sel=null,gen=-1,outside=false,seq=0;
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.t));
+function show(t){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));for(const s of ["judge","people","data"])$("#"+s).hidden=s!==t}
+
+function noData(){
+  const few=st.people===1;
+  return h("div",{class:"empty"},h("h2",{},few?"인물이 한 명뿐입니다":"아직 인물 자료가 없습니다"),
+    h("p",{},few?"비교하려면 두 명 이상의 자료가 필요합니다.":"자료 폴더에 인물별로 글을 넣으면 자동으로 읽어 들입니다. 넣는 방법은 함께 드린 'AI 자료수집 설명서'에 있습니다."),
+    h("div",{class:"row"},h("button",{class:"btn main",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",onclick:()=>demo(1)},"가상 인물 5명으로 연습하기")));
+}
+async function openDir(){try{await api("/api/open",{})}catch(e){alert(e.message)}}
+async function demo(on){const p=api("/api/demo?on="+on,{});setTimeout(poll,60);await p;await poll();if(on&&!$("#txt").value){$("#txt").value="다들 잘 주무셨어요? ㅠㅠ\n\n저는 한숨도 못 잤어요~\n\n혹시 새로 나온 얘기 있나요?";judge()}}
+
+function drawRes(){
+  const R=$("#res");
+  if(!st.self){R.replaceChildren(st.building?h("div",{class:"empty"},h("p",{},"자료를 읽고 있습니다.")):noData());return}
+  if(!last||!last.cands){R.replaceChildren(h("div",{class:"empty"},h("h2",{},"왼쪽에 글을 넣으면 바로 판별합니다"),
+    h("p",{},"후보는 "+st.people+"명입니다. 모드 적용 전 기본 엔진으로 시험한 결과 "+rate(st.self.acc)+"를 맞혔습니다. 아무나 찍으면 "+rate(st.self.chance)+"입니다."),
+    st.demo&&h("button",{class:"btn",onclick:()=>demo(0)},"연습 끝내고 내 자료로 돌아가기")));return}
+  const po=outside&&last.hasOpen?last.outside:0;
+  let rows=last.cands.map(c=>({n:c.name,p:c.p*(1-po),c}));
+  if(po)rows.push({n:"명단에 없는 사람",p:po,out:true});
+  rows.sort((a,b)=>b.p-a.p);
+  if(!last.cands.some(c=>c.name===sel))sel=last.cands[0].name;
+  const cur=last.cands.find(c=>c.name===sel);
+  const many=rows.length>12&&!R.dataset.all;
+  const kids=[h("div",{class:"row"},h("span",{class:"cap"},"쓴 사람일 확률"),
+    last.hasOpen&&h("label",{class:"muted row",style:"margin-left:auto;gap:6px;cursor:pointer"},h("input",{type:"checkbox",checked:outside,onchange:e=>{outside=e.target.checked;drawRes()}}),"명단에 없는 사람일 수도 있음")),
+    h("ol",{id:"ranks"},(many?rows.slice(0,10):rows).map(r=>h("li",{class:r.out?"out":null},h("button",{"aria-pressed":String(!r.out&&r.n===sel),title:r.n,onclick:()=>{if(!r.out){sel=r.n;drawRes()}}},h("span",{class:"n"},r.n),h("span",{class:"bar"},h("i",{style:"width:"+(r.p*100)+"%"})),h("span",{class:"p"},pct(r.p))))))];
+  if(many)kids.push(h("button",{class:"btn",onclick:()=>{R.dataset.all=1;drawRes()}},"나머지 "+(rows.length-10)+"명도 보기"));
+  for(const n of last.notes||[])kids.push(h("p",{class:"note"},n));
+  if(!outside&&last.hasOpen&&last.outside>=.75)kids.push(h("p",{class:"note"},"후보 중 누구와도 잘 맞지 않습니다. 명단에 없는 사람일 가능성을 의심해 보십시오."));
+  if(last.bin)kids.push(h("p",{class:"muted"},last.bin.label+" 글의 기본 엔진 자가 시험 정확도는 "+rate(last.bin.acc)+"입니다("+last.bin.n+"건)."));
+  kids.push(h("h2",{},"'"+cur.name+"'으로 본 근거"));
+  const mx=Math.max(1,...last.cands.flatMap(c=>c.areas.map(a=>Math.abs(a.v))));
+  kids.push(h("div",{class:"areas",role:"img","aria-label":"영역별로 다른 후보보다 얼마나 닮았는지"},cur.areas.map(a=>{const w=Math.min(50,Math.abs(a.v)/mx*50);return[h("span",{},a.name),h("span",{class:"axis"},h("i",{style:(a.v>=0?"left:50%;background:var(--mark)":"right:50%;background:var(--anti)")+";width:"+w+"%"}))]})),
+    h("p",{class:"muted",style:"margin:4px 0 0"},"오른쪽으로 길면 다른 후보보다 닮았고, 왼쪽으로 길면 덜 닮았습니다."));
+  const tbl=(l,cls)=>h("table",{class:cls},h("thead",{},h("tr",{},h("th",{},"이 글의 습관"),h("th",{class:"num"},cur.name),h("th",{class:"num"},"다른 후보 평균"))),h("tbody",{},l.map(e=>h("tr",{},h("td",{},e.habit," ",h("span",{class:"val"},e.value),e.n>1?h("span",{class:"muted"}," "+e.n+"번"):null),h("td",{class:"num"},h("b",{},rate(e.mine))),h("td",{class:"num"},rate(e.others))))));
+  if(cur.for&&cur.for.length)kids.push(h("h3",{},"맞는 점"),tbl(cur.for));
+  if(cur.anti&&cur.anti.length)kids.push(h("h3",{},"안 맞는 점"),tbl(cur.anti,"anti"));
+  if(cur.words&&cur.words.length)kids.push(h("h3",{},"이 사람이 유독 자주 쓰는 말이 들어 있음"),h("p",{style:"margin:0"},cur.words.join(", ")));
+  R.replaceChildren(...kids.filter(Boolean));
+}
+
+async function judge(){
+  const t=$("#txt").value;$("#len").textContent=[...t].length.toLocaleString()+"자";
+  const my=++seq;
+  if(!t.trim()||!st.self){last=null;drawRes();return}
+  try{const r=await api("/api/analyze",{text:t,mode:$("input[name=mode]:checked").value});if(my!==seq)return;last=r;sel=r.cands&&r.cands.length?r.cands[0].name:null;drawRes()}catch(e){if(my===seq){last=null;drawRes()}}
+}
+document.querySelectorAll("input[name=mode]").forEach(input=>input.onchange=()=>{
+  clearTimeout(tm);
+  $("#modeHint").textContent=input.value==="practical"?"작성 빈도를 반영합니다. 자료에 글이 많은 사람이 유리합니다.":"글의 표현과 구조를 비교합니다. 작성 빈도 가중치는 적용하지 않습니다.";
+  last=null;drawRes();judge();
+});
+let tm;$("#txt").addEventListener("input",()=>{clearTimeout(tm);$("#saved").textContent="";tm=setTimeout(judge,220)});
+$("#clear").onclick=()=>{$("#txt").value="";$("#saved").textContent="";judge();$("#txt").focus()};
+$("#save").onclick=async()=>{const n=$("#who").value.trim(),b=$("#save"),m=$("#saved");
+  if(n&&st.names&&!st.names.includes(n)&&!confirm("'"+n+"'은 새 인물입니다. 새로 만들까요?"))return;
+  b.disabled=true;m.textContent="";try{await api("/api/add",{name:n,text:$("#txt").value});m.textContent="'"+n+"'의 자료로 저장했습니다";await poll()}catch(e){m.textContent=e.message}b.disabled=false};
+
+async function drawPeople(){
+  const P=$("#ppl");const l=st.self?await api("/api/profiles"):[];
+  if(!l.length){P.replaceChildren(st.building?h("p",{},"자료를 읽고 있습니다."):noData());return}
+  P.replaceChildren(h("p",{class:"muted",style:"margin:0 0 20px"},"인물마다 남들과 가장 다른 습관입니다. 숫자는 그 습관이 나올 자리에서 실제로 그렇게 쓴 비율입니다."),
+   h("div",{class:"people"},l.map(p=>h("article",{},h("h2",{},p.name),
+    h("div",{class:"muted"},"글 "+p.texts+"건, "+p.chars.toLocaleString()+"자"+(p.test.n?". 기본 엔진 자가 시험 "+rate(p.test.acc)+" 정답":"")+(p.test.confused?", "+p.test.confused+"와(과) 가장 헷갈림":"")),
+    p.traits&&p.traits.length?h("table",{style:"margin-top:8px"},h("thead",{},h("tr",{},h("th",{},"습관"),h("th",{class:"num"},"본인"),h("th",{class:"num"},"다른 후보"))),h("tbody",{},p.traits.map(t=>h("tr",{},h("td",{},t.habit," ",h("span",{class:"val"},t.value)),h("td",{class:"num"},h("b",{},rate(t.mine))),h("td",{class:"num"},rate(t.others)))))):h("p",{},"아직 뚜렷한 습관을 찾지 못했습니다. 글을 더 넣어야 합니다."),
+    p.words&&p.words.length?h("p",{class:"words"},h("span",{class:"muted"},"자주 쓰는 말 "),p.words.join(", ")):null))));
+}
+function drawData(){
+  const D=$("#dat"),s=st.self,k=[];
+  k.push(h("div",{class:"cap"},st.demo?"연습용 가상 인물을 보고 있습니다":"자료 폴더"));
+  k.push(h("p",{class:"path"},st.dir||""));
+  k.push(h("div",{class:"row"},h("button",{class:"btn main",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",disabled:st.building,onclick:()=>demo(st.demo?0:1)},st.demo?"연습 끝내고 내 자료로 돌아가기":"가상 인물 5명으로 연습하기"),h("span",{class:"muted"},"폴더 내용이 바뀌면 몇 초 안에 스스로 다시 읽습니다.")));
+  if(st.error)k.push(h("p",{class:"note"},st.error+"."));
+  if(s&&s.n){k.push(h("h2",{},"기본 엔진 자가 시험 (모드 적용 전)"),h("p",{},"가진 글의 일부를 숨기고 맞혀 본 결과, 1순위가 정답인 비율은 ",h("b",{},rate(s.acc)),", 3순위 안에 정답이 든 비율은 ",h("b",{},rate(s.top3)),"입니다. 아무나 찍으면 "+rate(s.chance)+"입니다."),
+    h("table",{style:"max-width:460px"},h("thead",{},h("tr",{},h("th",{},"글 길이"),h("th",{class:"num"},"시험한 글"),h("th",{class:"num"},"정답"))),h("tbody",{},s.bins.filter(b=>b.n).map(b=>h("tr",{},h("td",{},b.label),h("td",{class:"num"},b.n+"건"),h("td",{class:"num"},rate(b.acc)))))))}
+  const is=st.issues||[];
+  k.push(h("h2",{},"자료 점검"));
+  if(!is.length)k.push(h("p",{},st.people?"고칠 것이 없습니다.":"읽은 자료가 없습니다."));
+  else k.push(h("table",{},h("tbody",{},is.slice(0,200).map(i=>h("tr",{},h("td",{class:"lv"+(i.level==="오류"?" bad":"")},i.level),h("td",{},i.where),h("td",{},i.msg))))),is.length>200?h("p",{class:"muted"},"외 "+(is.length-200)+"건"):null);
+  D.replaceChildren(...k.filter(Boolean));
+}
+async function poll(){
+  try{st=await api("/api/status")}catch(e){$("#stat").textContent="프로그램과 연결이 끊겼습니다";return}
+  const S=$("#stat");
+  if(st.building)S.replaceChildren(h("span",{class:"busy"}),st.step);
+  else S.textContent=(st.demo?"연습 중. ":"")+(st.people?"인물 "+st.people+"명, 글 "+st.texts.toLocaleString()+"건":"자료 없음")+((st.issues||[]).some(i=>i.level==="오류")?", 고칠 자료 있음":"");
+  if(st.gen!==gen){gen=st.gen;$("#names").replaceChildren(...(st.names||[]).map(n=>h("option",{value:n})));await judge();drawPeople();drawData()}
+}
+try{new EventSource("/api/alive?k="+encodeURIComponent(K))}catch(e){}
+drawRes();poll();setInterval(poll,1000);
+</script>
+</body>
+</html>
