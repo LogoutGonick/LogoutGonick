@@ -1,4 +1,4 @@
-// 글지문: 짧은 글의 문체로 작성자를 추정하는 추리 게임용 프로그램.
+// 로갓고닉: 짧은 글의 문체로 작성자를 추정하는 추리 게임용 프로그램.
 package main
 
 import (
@@ -19,10 +19,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"geuljimun/engine"
+	"logoutgonick/engine"
 )
 
-const appName = "글지문"
+const appName = "로갓고닉"
 
 //go:embed web/index.html
 var indexHTML []byte

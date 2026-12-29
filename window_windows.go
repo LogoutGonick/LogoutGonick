@@ -115,7 +115,7 @@ func runWindow(url string, wait func()) {
 	if err != nil {
 		cache = os.TempDir()
 	}
-	chromium.DataPath = filepath.Join(cache, "Geuljimun", "WebView2")
+	chromium.DataPath = filepath.Join(cache, "LogoutGonick", "WebView2")
 	ready := false
 
 	proc := windows.NewCallback(func(hwnd windows.HWND, msg uint32, wp, lp uintptr) uintptr {
@@ -146,7 +146,7 @@ func runWindow(url string, wait func()) {
 		r, _, _ := pDefWindowProc.Call(uintptr(hwnd), uintptr(msg), wp, lp)
 		return r
 	})
-	cls, _ := windows.UTF16PtrFromString("GeuljimunWindow")
+	cls, _ := windows.UTF16PtrFromString("LogoutGonickWindow")
 	title, _ := windows.UTF16PtrFromString(appName)
 	icon, _, _ := pLoadImage.Call(uintptr(inst), 1, 1, 0, 0, 0x40)
 	cur, _, _ := pLoadCursor.Call(0, 32512)

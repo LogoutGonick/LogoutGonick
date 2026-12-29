@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"geuljimun/engine"
+	"logoutgonick/engine"
 )
 
 func TestAddTextRoundTrip(t *testing.T) {

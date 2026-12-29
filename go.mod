@@ -1,4 +1,4 @@
-module geuljimun
+module logoutgonick
 
 go 1.27.5
 

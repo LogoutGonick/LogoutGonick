@@ -2,9 +2,9 @@
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force shots | Out-Null
 $w = Join-Path $env:RUNNER_TEMP '시험 폴더'
-Expand-Archive 'dist/글지문.zip' $w -Force
-$d = Join-Path $w '글지문'
-$exe = Join-Path $d '글지문.exe'
+Expand-Archive 'dist/로갓고닉.zip' $w -Force
+$d = Join-Path $w '로갓고닉'
+$exe = Join-Path $d '로갓고닉.exe'
 $H = @{ 'X-Key' = 't' }
 $U = 'http://127.0.0.1:8799'
 function Api($p, $b) {
@@ -29,7 +29,7 @@ if ($p.ExitCode -ne 1) { throw "빈 폴더 점검 종료값 $($p.ExitCode)" }
 
 $p = Start-Process $exe '-port 8799 -key t' -PassThru
 Until '창에 화면이 뜸' { (Api '/api/status').screens -ge 1 }
-Until '윈도 창이 있음' { $p.Refresh(); $p.MainWindowTitle -eq '글지문' }
+Until '윈도 창이 있음' { $p.Refresh(); $p.MainWindowTitle -eq '로갓고닉' }
 $kids = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
 "내장 화면(WebView2) 프로세스 $(@($kids).Count)개"
 Start-Sleep 2; Shot '1-empty'
