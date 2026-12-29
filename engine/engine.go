@@ -489,12 +489,13 @@ type Evidence struct {
 
 // Candidate 는 후보 한 명의 결과다.
 type Candidate struct {
-	Name  string     `json:"name"`
-	P     float64    `json:"p"`
-	Areas []AreaVal  `json:"areas"`
-	For   []Evidence `json:"for"`
-	Anti  []Evidence `json:"anti"`
-	Words []string   `json:"words"`
+	Example int        `json:"example,omitempty"`
+	Name    string     `json:"name"`
+	P       float64    `json:"p"`
+	Areas   []AreaVal  `json:"areas"`
+	For     []Evidence `json:"for"`
+	Anti    []Evidence `json:"anti"`
+	Words   []string   `json:"words"`
 }
 
 // AreaVal 은 영역별 점수다. 후보 평균을 0으로 둔 로그 척도.
@@ -505,13 +506,14 @@ type AreaVal struct {
 
 // Result 는 글 하나의 판별 결과다.
 type Result struct {
-	Mode    Mode        `json:"mode"`
-	Size    int         `json:"size"`
-	Cands   []Candidate `json:"cands"`
-	Outside float64     `json:"outside"` // 명단 밖 인물일 확률(반반이라고 놓고 시작)
-	HasOpen bool        `json:"hasOpen"`
-	Bin     *LengthBin  `json:"bin"`
-	Notes   []string    `json:"notes"`
+	Documents int         `json:"documents,omitempty"`
+	Mode      Mode        `json:"mode"`
+	Size      int         `json:"size"`
+	Cands     []Candidate `json:"cands"`
+	Outside   float64     `json:"outside"` // 명단 밖 인물일 확률(반반이라고 놓고 시작)
+	HasOpen   bool        `json:"hasOpen"`
+	Bin       *LengthBin  `json:"bin"`
+	Notes     []string    `json:"notes"`
 	// 등록된 후보 1위에 대한 보정 신뢰도. 명단 안의 작성자라고 가정한 값이다.
 	Confidence *Confidence `json:"confidence"`
 }
@@ -616,7 +618,7 @@ func (e *Engine) analyze(text string, mode Mode, detail bool) *Result {
 	}
 	sort.SliceStable(res.Cands, func(i, j int) bool { return res.Cands[i].P > res.Cands[j].P })
 	if res.Size < 20 {
-		res.Notes = append(res.Notes, fmt.Sprintf("글이 %d자로 매우 짧습니다. 순위는 참고만 하고, 같은 사람이 쓴 다른 글이 있으면 이어 붙여 다시 보십시오.", res.Size))
+		res.Notes = append(res.Notes, fmt.Sprintf("글이 %d자로 매우 짧습니다. 순위는 참고만 하고, 같은 사람이 쓴 다른 글이 있으면 별도 입력칸에 추가해 보십시오.", res.Size))
 	}
 	return res
 }

@@ -1,12 +1,21 @@
 # 로갓고닉
 
-**로갓고닉 v1.1.1**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
+**로갓고닉 v1.2.0**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
 
 ## 다운로드와 실행
 
-- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.1.1/LogoutGonick-v1.1.1-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
-- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.1.1/LogoutGonick-v1.1.1-windows-x64.exe)를 기존 `자료` 폴더 옆에 두세요. 자료 형식과 판별 방식은 그대로입니다.
+- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.2.0/LogoutGonick-v1.2.0-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
+- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.2.0/LogoutGonick-v1.2.0-windows-x64.exe)를 기존 `자료` 폴더 옆에 두세요. 기존 자료 형식과 한 건을 입력했을 때의 판별 방식은 그대로입니다.
 - [최신 릴리스와 무결성 확인 파일](https://github.com/LogoutGonick/LogoutGonick/releases/latest)
+
+## 글과 댓글을 함께 판별하기
+
+첫 칸에 글을 넣고 **＋ 글·댓글 추가**를 눌러 댓글을 한 칸에 하나씩 넣으세요. 같은 사람이 쓴 댓글만 여러 건 넣어도 됩니다. 빈칸은 건너뜁니다. 실제 글 안의 줄바꿈을 그대로 두고, 별개의 글은 새 칸에 넣으세요.
+
+- 각 글을 따로 판별하고 후보별 점수의 기하평균을 정규화합니다. 각 칸의 비중은 같습니다. 칸 사이에 공백이나 엔터를 추가하지 않습니다.
+- 신뢰도는 같은 모드에서 같은 수의 글을 묶어 시험한 결과로 보정합니다. 한 묶음은 같은 사람이 쓴 시험 글로만 구성되며 같은 건수의 시험에서 글을 재사용하지 않습니다. 30묶음 미만이면 순위만 참고하세요.
+- 명단 밖 점수는 각 글의 평균입니다. 영역별 막대는 평균을, 상세 근거는 선택한 후보의 점수가 가장 높았던 입력칸의 예시를 보여 줍니다.
+- 정답을 확인하면 한 사람의 자료로 각 칸을 별도 저장할 수 있습니다. 서로 다른 사람이 쓴 글이나 같은 글을 중복해서 넣으면 추정이 부정확해질 수 있습니다.
 
 ## 판별 모드
 

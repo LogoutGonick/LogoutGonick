@@ -186,8 +186,9 @@ func (a *app) handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/analyze", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
-			Text string
-			Mode engine.Mode
+			Text  string
+			Texts []string
+			Mode  engine.Mode
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&q); err != nil {
 			fail(w, "글을 읽지 못했습니다. 너무 길 수 있습니다.")
@@ -204,14 +205,20 @@ func (a *app) handler() http.Handler {
 			fail(w, "알 수 없는 판별 모드입니다.")
 			return
 		}
-		writeJSON(w, e.AnalyzeMode(q.Text, q.Mode))
+		if q.Texts == nil {
+			q.Texts = []string{q.Text}
+		}
+		writeJSON(w, e.AnalyzeMany(q.Texts, q.Mode))
 	})
 	mux.HandleFunc("POST /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		a.build(r.URL.Query().Get("on") == "1")
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/add", func(w http.ResponseWriter, r *http.Request) {
-		var q struct{ Name, Text string }
+		var q struct {
+			Name, Text string
+			Texts      []string
+		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&q); err != nil {
 			fail(w, "내용을 읽지 못했습니다.")
 			return
@@ -223,7 +230,10 @@ func (a *app) handler() http.Handler {
 			fail(w, "연습 모드에서는 저장하지 않습니다. 내 자료로 돌아간 뒤 저장하십시오.")
 			return
 		}
-		if err := addText(a.dir, displayFolder(a.dir, q.Name), q.Text); err != nil {
+		if q.Texts == nil {
+			q.Texts = []string{q.Text}
+		}
+		if err := addTexts(a.dir, displayFolder(a.dir, q.Name), q.Texts); err != nil {
 			fail(w, err.Error())
 			return
 		}
@@ -261,23 +271,32 @@ func (a *app) handler() http.Handler {
 
 // addText 는 정답이 밝혀진 글을 그 인물의 자료에 덧붙인다.
 func addText(dir, name, text string) error {
+	return addTexts(dir, name, []string{text})
+}
+
+func addTexts(dir, name string, texts []string) error {
 	name = strings.TrimSpace(name)
-	text = engine.Normalize(text)
-	if text == "" {
-		return fmt.Errorf("저장할 글이 비어 있습니다")
-	}
 	if err := checkName(name); err != nil {
 		return err
 	}
 	var b strings.Builder
-	b.WriteString("=====\n@날짜: " + time.Now().Format("2006-01-02") + "\n@출처: 프로그램에서 직접 저장\n")
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		// 본문이 구분선이나 정보 줄로 오해되지 않도록 한 칸 띄운다.
-		if strings.HasPrefix(l, "=====") || (i == 0 && strings.HasPrefix(l, "@")) {
-			l = " " + l
+	for _, s := range texts {
+		text := engine.Normalize(s)
+		if text == "" {
+			continue
 		}
-		b.WriteString(l + "\n")
+		b.WriteString("=====\n@날짜: " + time.Now().Format("2006-01-02") + "\n@출처: 프로그램에서 직접 저장\n")
+		lines := strings.Split(text, "\n")
+		for i, l := range lines {
+			// 본문이 구분선이나 정보 줄로 오해되지 않도록 한 칸 띄운다.
+			if strings.HasPrefix(l, "=====") || (i == 0 && strings.HasPrefix(l, "@")) {
+				l = " " + l
+			}
+			b.WriteString(l + "\n")
+		}
+	}
+	if b.Len() == 0 {
+		return fmt.Errorf("저장할 글이 비어 있습니다")
 	}
 	p := filepath.Join(dir, name)
 	if err := os.MkdirAll(p, 0o755); err != nil {

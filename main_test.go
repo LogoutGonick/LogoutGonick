@@ -71,3 +71,18 @@ func TestDisplayNamesRoundTrip(t *testing.T) {
 		t.Fatal("표시 이름과 폴더 연결 실패", err)
 	}
 }
+
+func TestAddTextsSeparate(t *testing.T) {
+	dir := t.TempDir()
+	if err := addTexts(dir, "예시", []string{"첫 줄\n둘째 줄", " ", "댓글 하나", "댓글 둘"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "예시", "직접저장.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := engine.ParseFile(string(data), "")
+	if len(ts) != 3 || ts[0].Body != "첫 줄\n둘째 줄" || ts[1].Body != "댓글 하나" || ts[2].Body != "댓글 둘" {
+		t.Fatal(ts)
+	}
+}

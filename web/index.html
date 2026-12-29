@@ -39,7 +39,15 @@ section[hidden],[hidden]{display:none!important}
 .modes input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
 #modeHint{margin-top:6px}
 label.cap,.cap{font-weight:700;font-size:15px}
-textarea{flex:1;min-height:200px;resize:none;background:var(--sheet);border:1px solid var(--line);border-radius:4px;padding:16px;font-size:16px;line-height:1.75;word-break:break-all}
+.entryHead{position:sticky;top:0;background:var(--bg);z-index:1;padding:4px 0}
+#addEntry{margin-left:auto;color:var(--mark);border-color:var(--mark);font-weight:700}
+#entries{display:flex;flex-direction:column;gap:12px;flex:1;min-height:188px}
+#entries.multiple{flex:1 0 auto}
+.entry{display:flex;flex-direction:column;gap:5px;flex:1}
+.entry label{font-weight:600}
+.removeEntry{margin-left:auto;cursor:pointer;color:var(--anti);background:none;border:0;padding:1px 5px}
+.multiple textarea{min-height:100px;height:100px;resize:vertical;flex:1 0 auto;padding:10px 12px}
+textarea{flex:1;min-height:150px;resize:none;background:var(--sheet);border:1px solid var(--line);border-radius:4px;padding:16px;font-size:16px;line-height:1.75;word-break:break-all}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .muted{color:var(--sub);font-size:13.5px}
 .btn{background:var(--sheet);border:1px solid var(--line);border-radius:4px;padding:7px 14px;cursor:pointer}
@@ -116,12 +124,17 @@ td b{font-weight:700}
       </div>
       <div id="modeHint" class="muted" aria-live="polite">글의 표현과 구조를 비교합니다. 작성 빈도 가중치는 적용하지 않습니다.</div>
     </div>
-    <label class="cap" for="txt">누가 썼는지 알고 싶은 글</label>
-    <textarea id="txt" spellcheck="false" placeholder="글을 그대로 붙여 넣으십시오.&#10;띄어쓰기, 오타, 엔터까지 원문 그대로여야 합니다."></textarea>
-    <div class="row muted"><span id="len">0자</span><button class="btn" id="clear" style="margin-left:auto">지우기</button></div>
+    <div class="entryHead">
+      <div class="row"><span class="cap">같은 사람의 글과 댓글</span>
+        <button class="btn" id="addEntry">＋ 글·댓글 추가</button>
+      </div>
+      <div class="muted" style="margin-top:6px">한 칸에 한 건씩 넣으세요. 칸 안의 줄바꿈만 문체에 반영됩니다.</div>
+    </div>
+    <div id="entries"></div>
+    <div class="row muted"><span id="len">0건 · 0자</span><button class="btn" id="clear" style="margin-left:auto">모두 지우기</button></div>
     <div class="save">
       <div class="cap">정답이 밝혀졌다면 자료로 저장</div>
-      <div class="muted">저장한 글은 다음 판별부터 바로 쓰입니다.</div>
+      <div class="muted">입력한 글을 한 사람의 자료로 한 건씩 저장합니다.</div>
       <div class="row" style="margin-top:8px">
         <input type="text" id="who" list="names" placeholder="인물 이름" aria-label="인물 이름"><datalist id="names"></datalist>
         <button class="btn" id="save">이 글 저장</button><span class="muted" id="saved" role="status"></span>
@@ -147,11 +160,14 @@ function confBox(r){
   const c=r.confidence;
   if(!c||!r.cands||r.cands.length<2)return null;
   const top=r.cands[0].name;
+  const batch=r.documents>1;
   const ok=c.estimate!=null;
   const kids=[h("div",{class:"cap"},"등록된 후보 1위 '"+top+"' 신뢰도"),
     ok?h("div",{class:"big"},c.grade+" · "+(Math.floor(c.estimate*1000)/10).toFixed(1)+"%"):h("div",{class:"big none"},"신뢰도 추정 불가 · "+c.grade),
-    h("dl",{},[["시험 표본",c.n+"건"],["비슷한 표본",c.nearby+"건"],["글 길이",c.length+"자"],["1·2위 격차",(c.gap*100).toFixed(1)+"%p"]].map(([k,v])=>h("div",{},h("dt",{},k),h("dd",{},v))))];
-  if(!ok)kids.push(h("p",{class:"note"},"보정 시험에 쓸 수 있는 글이 "+c.n+"건입니다. 신뢰도를 표시하려면 "+MIN_CAL+"건 이상 필요합니다."));
+    h("dl",{},[[batch?"시험 묶음":"시험 표본",c.n+(batch?"개":"건")],["비슷한 표본",c.nearby+"건"],["글 길이",c.length+"자"],["1·2위 격차",(c.gap*100).toFixed(1)+"%p"]].map(([k,v])=>h("div",{},h("dt",{},k),h("dd",{},v))))];
+  if(batch)kids.push(h("p",{class:"muted"},r.documents+"건을 각각 분석해 종합했습니다. 같은 수의 글로 시험한 결과를 신뢰도 보정에 씁니다."+(outside?" 명단 밖 점수는 각 글의 평균입니다.":"")));
+  if(!ok&&batch)kids.push(h("p",{class:"note"},"같은 작성자의 글 "+r.documents+"건씩으로 구성한 시험 묶음이 "+MIN_CAL+"개 미만이라 신뢰도를 표시하지 않습니다."));
+  else if(!ok)kids.push(h("p",{class:"note"},"보정 시험에 쓸 수 있는 글이 "+c.n+"건입니다. 신뢰도를 표시하려면 "+MIN_CAL+"건 이상 필요합니다."));
   else if(c.low)kids.push(h("p",{class:"note"},"1위 확률과 글 길이가 비슷한 시험 표본이 "+c.nearby+"건뿐이라 이 추정은 불안정합니다. 참고만 하십시오."));
   kids.push(h("p",{class:"muted"},"신뢰도와 격차는 등록된 후보만 기준으로 계산합니다."));
   if(sel&&sel!==top)kids.push(h("p",{class:"muted"},"다른 후보를 선택해도 신뢰도는 등록 후보 1위를 기준으로 표시합니다."));
@@ -169,7 +185,7 @@ function noData(){
     h("div",{class:"row"},h("button",{class:"btn main",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",onclick:()=>demo(1)},"가상 인물 5명으로 연습하기")));
 }
 async function openDir(){try{await api("/api/open",{})}catch(e){alert(e.message)}}
-async function demo(on){const p=api("/api/demo?on="+on,{});setTimeout(poll,60);await p;await poll();if(on&&!$("#txt").value){$("#txt").value="다들 잘 주무셨어요? ㅠㅠ\n\n저는 한숨도 못 잤어요~\n\n혹시 새로 나온 얘기 있나요?";judge()}}
+async function demo(on){const p=api("/api/demo?on="+on,{});setTimeout(poll,60);await p;await poll();if(on&&!filled().length){$("#txt").value="다들 잘 주무셨어요? ㅠㅠ\n\n저는 한숨도 못 잤어요~\n\n혹시 새로 나온 얘기 있나요?";changed()}}
 
 function drawRes(){
   const R=$("#res");
@@ -197,6 +213,7 @@ function drawRes(){
   const mx=Math.max(1,...last.cands.flatMap(c=>c.areas.map(a=>Math.abs(a.v))));
   kids.push(h("div",{class:"areas",role:"img","aria-label":"영역별로 다른 후보보다 얼마나 닮았는지"},cur.areas.map(a=>{const w=Math.min(50,Math.abs(a.v)/mx*50);return[h("span",{},a.name),h("span",{class:"axis"},h("i",{style:(a.v>=0?"left:50%;background:var(--mark)":"right:50%;background:var(--anti)")+";width:"+w+"%"}))]})),
     h("p",{class:"muted",style:"margin:4px 0 0"},"오른쪽으로 길면 다른 후보보다 닮았고, 왼쪽으로 길면 덜 닮았습니다."));
+  if(cur.example)kids.push(h("p",{class:"muted"},"영역별 점수는 전체 평균입니다. 아래 세부 근거는 이 후보의 점수가 가장 높았던 "+last.slots[cur.example-1]+"번 입력칸 기준입니다."));
   const tbl=(l,cls)=>h("table",{class:cls},h("thead",{},h("tr",{},h("th",{},"이 글의 습관"),h("th",{class:"num"},cur.name),h("th",{class:"num"},"다른 후보 평균"))),h("tbody",{},l.map(e=>h("tr",{},h("td",{},e.habit," ",h("span",{class:"val"},e.value),e.n>1?h("span",{class:"muted"}," "+e.n+"번"):null),h("td",{class:"num"},h("b",{},rate(e.mine))),h("td",{class:"num"},rate(e.others))))));
   if(cur.for&&cur.for.length)kids.push(h("h3",{},"맞는 점"),tbl(cur.for));
   if(cur.anti&&cur.anti.length)kids.push(h("h3",{},"안 맞는 점"),tbl(cur.anti,"anti"));
@@ -204,22 +221,64 @@ function drawRes(){
   R.replaceChildren(...kids.filter(Boolean));
 }
 
-async function judge(){
-  const t=$("#txt").value;$("#len").textContent=[...t].length.toLocaleString()+"자";
-  const my=++seq;
-  if(!t.trim()||!st.self){last=null;drawRes();return}
-  try{const r=await api("/api/analyze",{text:t,mode:$("input[name=mode]:checked").value});if(my!==seq)return;last=r;sel=r.cands&&r.cands.length?r.cands[0].name:null;drawRes()}catch(e){if(my===seq){last=null;drawRes()}}
+const entries=$("#entries");
+function inputs(){return Array.from(entries.querySelectorAll("textarea"))}
+function filled(){return inputs().filter(t=>t.value.trim())}
+function renumber(){
+  const all=inputs();
+  entries.classList.toggle("multiple",all.length>1);
+  all.forEach((t,i)=>{
+    t.id=i?"txt"+(i+1):"txt";
+    const label=t.parentElement.querySelector("label"),del=t.parentElement.querySelector("button");
+    label.htmlFor=t.id;label.textContent="글·댓글 "+(i+1);
+    del.hidden=all.length===1;del.setAttribute("aria-label",(i+1)+"번 입력칸 삭제");
+  });
 }
+function addEntry(){
+  const t=h("textarea",{spellcheck:"false",placeholder:"글이나 댓글 한 건을 원문 그대로 붙여 넣으세요."});
+  const del=h("button",{class:"removeEntry",onclick:()=>{
+    const next=t.parentElement.nextElementSibling||t.parentElement.previousElementSibling;
+    t.parentElement.remove();renumber();changed();next.querySelector("textarea").focus();
+  }},"삭제");
+  entries.append(h("div",{class:"entry"},h("div",{class:"row muted"},h("label",{}),del),t));
+  renumber();return t;
+}
+let tm;
+function changed(){
+  ++seq;clearTimeout(tm);$("#saved").textContent="";
+  const texts=filled();
+  $("#len").textContent=texts.length+"건 · "+texts.reduce((n,t)=>n+[...t.value].length,0).toLocaleString()+"자";
+  $("#save").textContent=texts.length>1?texts.length+"건 각각 저장":"이 글 저장";
+  tm=setTimeout(judge,220);
+}
+async function judge(){
+  const all=inputs(),items=filled(),texts=items.map(t=>t.value);
+  const my=++seq;
+  if(!texts.length||!st.self){last=null;drawRes();return}
+  try{
+    const r=await api("/api/analyze",{texts,mode:$("input[name=mode]:checked").value});
+    if(my!==seq)return;
+    r.slots=items.map(t=>all.indexOf(t)+1);
+    last=r;sel=r.cands&&r.cands.length?r.cands[0].name:null;drawRes();
+  }catch(e){if(my===seq){last=null;$("#res").replaceChildren(h("p",{class:"note"},e.message))}}
+}
+addEntry();
+entries.addEventListener("input",changed);
+$("#addEntry").onclick=()=>{const t=addEntry();t.focus();t.scrollIntoView({block:"nearest"})};
 document.querySelectorAll("input[name=mode]").forEach(input=>input.onchange=()=>{
   clearTimeout(tm);
   $("#modeHint").textContent=input.value==="practical"?"작성 빈도를 반영합니다. 자료에 글이 많은 사람이 유리합니다.":"글의 표현과 구조를 비교합니다. 작성 빈도 가중치는 적용하지 않습니다.";
   last=null;drawRes();judge();
 });
-let tm;$("#txt").addEventListener("input",()=>{clearTimeout(tm);$("#saved").textContent="";tm=setTimeout(judge,220)});
-$("#clear").onclick=()=>{$("#txt").value="";$("#saved").textContent="";judge();$("#txt").focus()};
-$("#save").onclick=async()=>{const n=$("#who").value.trim(),b=$("#save"),m=$("#saved");
-  if(n&&st.names&&!st.names.includes(n)&&!confirm("'"+n+"'은 새 인물입니다. 새로 만들까요?"))return;
-  b.disabled=true;m.textContent="";try{await api("/api/add",{name:n,text:$("#txt").value});m.textContent="'"+n+"'의 자료로 저장했습니다";await poll()}catch(e){m.textContent=e.message}b.disabled=false};
+$("#clear").onclick=()=>{entries.replaceChildren();addEntry().focus();changed()};
+$("#save").onclick=async()=>{
+  const n=$("#who").value.trim(),b=$("#save"),m=$("#saved"),texts=filled().map(t=>t.value);
+  if(!texts.length||!n){m.textContent="글과 인물 이름을 입력하세요.";return}
+  if(st.names&&!st.names.includes(n)&&!confirm("'"+n+"'은 새 인물입니다. 새로 만들까요?"))return;
+  b.disabled=true;m.textContent="";
+  try{await api("/api/add",{name:n,texts});m.textContent="'"+n+"'의 자료로 "+texts.length+"건 저장했습니다";await poll()}
+  catch(e){m.textContent=e.message}finally{b.disabled=false}
+};
 
 async function drawPeople(){
   const P=$("#ppl");const l=st.self?await api("/api/profiles"):[];

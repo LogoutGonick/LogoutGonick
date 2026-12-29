@@ -36,6 +36,7 @@ type trial struct {
 }
 
 type calibration struct {
+	groups  map[int]calibration
 	rows    []trial
 	weights [3]float64 // 절편, 1위 확률의 로짓, 길이
 }
@@ -313,6 +314,7 @@ func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
 	}
 	modes := []Mode{Style, Practical}
 	rows := map[Mode][]trial{}
+	groups := map[Mode]map[int][]trial{Style: {}, Practical: {}}
 	for k := 0; k < calibrationFold; k++ {
 		train := &Corpus{People: make([]Person, len(c.People))}
 		for i, p := range c.People {
@@ -337,7 +339,9 @@ func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
 		if err != nil {
 			continue
 		}
+		positions := authorPositions(ranker.Names)
 		for _, mode := range modes {
+			scores := make([]documentScore, len(test))
 			batch := make([]trial, len(test))
 			parallel(len(test), func(j int) {
 				d := test[j]
@@ -345,18 +349,28 @@ func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
 				if len(r.Cands) < 2 {
 					return
 				}
+				scores[j] = scoreDocument(r, positions)
 				batch[j] = trial{r.Cands[0].P, r.Size, r.Cands[0].Name == c.People[d.author].Name}
 			})
-			for _, t := range batch {
+			byAuthor := make([][]documentScore, len(ranker.Names))
+			for j, t := range batch {
 				if t.size > 0 {
+					a := positions[c.People[test[j].author].Name]
+					byAuthor[a] = append(byAuthor[a], scores[j])
 					rows[mode] = append(rows[mode], t)
 				}
 			}
+			groupTrials(groups[mode], byAuthor)
 		}
 	}
 	out := map[Mode]calibration{}
 	for _, mode := range modes {
-		out[mode] = fitConfidence(rows[mode])
+		c := fitConfidence(rows[mode])
+		c.groups = map[int]calibration{}
+		for n, batch := range groups[mode] {
+			c.groups[n] = fitConfidence(batch)
+		}
+		out[mode] = c
 	}
 	return out
 }
