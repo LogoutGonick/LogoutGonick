@@ -2,7 +2,9 @@
 
 짧은 한국어 글을 넣으면 등록된 인물 가운데 누가 썼을지 확률로 알려 주는 추리 게임용 윈도 프로그램입니다. 인터넷 연결이나 설치가 필요 없습니다.
 
-- 내려받기: `release/글지문.zip`
+- [Windows x64용 글지문 다운로드](https://github.com/LogoutGonick/LogoutGonick/releases/latest)
+- [MIT License](LICENSE) · Copyright (c) 2026 LogoutGonick
+- [외부 구성 요소 라이선스](THIRD-PARTY-NOTICES.txt)
 - 쓰는 법: [docs/사용법.txt](docs/사용법.txt)
 - 자료를 넣는 AI에게 줄 문서: [docs/AI_자료수집_설명서.md](docs/AI_자료수집_설명서.md)
 
