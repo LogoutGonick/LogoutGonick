@@ -20,6 +20,7 @@ type Engine struct {
 	w      []float64
 	open   []float64
 	Self   SelfTest
+	conf   map[Mode]calibration // 모드별 1위 신뢰도 보정. 순위와는 무관하다.
 }
 
 // SelfTest 는 가진 자료의 일부를 숨기고 스스로 맞혀 본 결과다.
@@ -123,8 +124,20 @@ func excerpt(s string, r *rand.Rand) string {
 	return strings.Trim(string(rs[cuts[a]:cuts[b]]), "\n ")
 }
 
-// Build 는 자료로 판별기를 만든다. progress 는 nil 이어도 된다.
+// Build 는 자료로 판별기를 만들고, 두 모드의 1위 신뢰도를 보정한다.
+// progress 는 nil 이어도 된다.
 func Build(c *Corpus, progress func(string)) (*Engine, error) {
+	e, err := buildRanker(c, progress)
+	if err != nil {
+		return nil, err
+	}
+	e.conf = calibrateModes(c, progress)
+	return e, nil
+}
+
+// buildRanker 는 순위와 명단 밖 확률을 내는 판별기만 만든다(신뢰도 보정 제외).
+// 보정할 때 묶음을 뺀 자료로 이 판별기를 다시 만든다.
+func buildRanker(c *Corpus, progress func(string)) (*Engine, error) {
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -499,6 +512,8 @@ type Result struct {
 	HasOpen bool        `json:"hasOpen"`
 	Bin     *LengthBin  `json:"bin"`
 	Notes   []string    `json:"notes"`
+	// 등록된 후보 1위에 대한 보정 신뢰도. 명단 안의 작성자라고 가정한 값이다.
+	Confidence *Confidence `json:"confidence"`
 }
 
 // 모형이 아무리 확신해도 이만큼은 틀릴 여지를 남긴다.
@@ -513,6 +528,16 @@ func (e *Engine) AnalyzeMode(text string, mode Mode) *Result {
 	if mode != Practical {
 		mode = Style
 	}
+	res := e.analyze(text, mode, true)
+	if c, ok := e.conf[mode]; ok && len(res.Cands) >= 2 {
+		res.Confidence = c.predict(res.Cands[0].P, res.Cands[1].P, res.Size)
+	}
+	return res
+}
+
+// analyze 는 순위를 계산한다. detail 이 false 이면 보정 시험에 필요 없는
+// 명단 밖 확률과 근거 문장을 건너뛴다. 순위와 확률은 detail 과 무관하게 같다.
+func (e *Engine) analyze(text string, mode Mode, detail bool) *Result {
 	original := Normalize(text)
 	text = maskURL(original)
 	res := &Result{Mode: mode, Size: utf8.RuneCountInString(text)}
@@ -532,7 +557,7 @@ func (e *Engine) AnalyzeMode(text string, mode Mode) *Result {
 	z := logits(x, e.w)
 	p := softmax(z)
 	A := len(p)
-	if A >= 3 {
+	if detail && A >= 3 {
 		res.HasOpen = true
 		res.Outside = math.Min(math.Max(sigmoid(dot(e.outsideFeatures(raw, full, z, p), outsideWeights)), 0.01), 0.99)
 	}
@@ -583,8 +608,10 @@ func (e *Engine) AnalyzeMode(text string, mode Mode) *Result {
 		if mode == Practical {
 			c.Areas = append(c.Areas, AreaVal{"작성 빈도", prior[a] - priorMean})
 		}
-		c.For, c.Anti = e.evidence(full, a)
-		c.Words = e.sharedWords(full, a)
+		if detail {
+			c.For, c.Anti = e.evidence(full, a)
+			c.Words = e.sharedWords(full, a)
+		}
 		res.Cands = append(res.Cands, c)
 	}
 	sort.SliceStable(res.Cands, func(i, j int) bool { return res.Cands[i].P > res.Cands[j].P })

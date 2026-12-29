@@ -60,6 +60,15 @@ input[type=text]{background:var(--sheet);border:1px solid var(--line);border-rad
 #ranks li:first-child .bar{height:18px}
 #ranks .out .bar i{background:var(--sub)}
 .note{background:var(--anti-soft);border-radius:4px;padding:9px 13px;margin:12px 0 0;font-size:14px}
+.conf{background:var(--sheet);border:1px solid var(--line);border-left:4px solid var(--mark);border-radius:4px;padding:12px 16px;margin:12px 0}
+.conf .cap{margin:0}
+.conf .big{font-size:20px;font-weight:700;color:var(--mark);margin:4px 0 0}
+.conf .big.none{color:var(--sub)}
+.conf dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px 16px;margin:10px 0 0}
+.conf dt{color:var(--sub);font-size:13px}
+.conf dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.conf .muted{margin:8px 0 0}
+.conf .note{margin:10px 0 0}
 h2{font-size:16px;margin:26px 0 8px}
 h3{font-size:14.5px;margin:18px 0 6px}
 table{border-collapse:collapse;width:100%;font-size:14px}
@@ -132,6 +141,22 @@ function h(tag,props,...kids){const e=document.createElement(tag);for(const k in
 async function api(p,body){const r=await fetch(p,{method:body!==undefined?"POST":"GET",headers:{"X-Key":K,"Content-Type":"application/json"},body:body!==undefined?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||"처리하지 못했습니다");return j}
 const pct=p=>p<.01?"1% 미만":p>.99?"99% 이상":Math.round(p*100)+"%";
 const rate=p=>Math.round(p*100)+"%";
+const MIN_CAL=30;
+// 등록된 후보 1위에 대한 보정 신뢰도. 명단 밖 토글이나 선택한 인물과 무관하게 같은 값이다.
+function confBox(r){
+  const c=r.confidence;
+  if(!c||!r.cands||r.cands.length<2)return null;
+  const top=r.cands[0].name;
+  const ok=c.estimate!=null;
+  const kids=[h("div",{class:"cap"},"등록된 후보 1위 '"+top+"' 신뢰도"),
+    ok?h("div",{class:"big"},c.grade+" · "+(Math.floor(c.estimate*1000)/10).toFixed(1)+"%"):h("div",{class:"big none"},"신뢰도 추정 불가 · "+c.grade),
+    h("dl",{},[["시험 표본",c.n+"건"],["비슷한 표본",c.nearby+"건"],["글 길이",c.length+"자"],["1·2위 격차",(c.gap*100).toFixed(1)+"%p"]].map(([k,v])=>h("div",{},h("dt",{},k),h("dd",{},v))))];
+  if(!ok)kids.push(h("p",{class:"note"},"보정 시험에 쓸 수 있는 글이 "+c.n+"건입니다. 신뢰도를 표시하려면 "+MIN_CAL+"건 이상 필요합니다."));
+  else if(c.low)kids.push(h("p",{class:"note"},"1위 확률과 글 길이가 비슷한 시험 표본이 "+c.nearby+"건뿐이라 이 추정은 불안정합니다. 참고만 하십시오."));
+  kids.push(h("p",{class:"muted"},"신뢰도와 격차는 등록된 후보만 기준으로 계산합니다."));
+  if(sel&&sel!==top)kids.push(h("p",{class:"muted"},"다른 후보를 선택해도 신뢰도는 등록 후보 1위를 기준으로 표시합니다."));
+  return h("section",{class:"conf","aria-label":"1위 후보 신뢰도"},kids);
+}
 let st={},last=null,sel=null,gen=-1,outside=false,seq=0;
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.t));
@@ -159,12 +184,14 @@ function drawRes(){
   if(!last.cands.some(c=>c.name===sel))sel=last.cands[0].name;
   const cur=last.cands.find(c=>c.name===sel);
   const many=rows.length>12&&!R.dataset.all;
-  const kids=[h("div",{class:"row"},h("span",{class:"cap"},"쓴 사람일 확률"),
+  const kids=[h("div",{class:"row"},h("span",{class:"cap"},"후보별 순위 점수"),
     last.hasOpen&&h("label",{class:"muted row",style:"margin-left:auto;gap:6px;cursor:pointer"},h("input",{type:"checkbox",checked:outside,onchange:e=>{outside=e.target.checked;drawRes()}}),"명단에 없는 사람일 수도 있음")),
+    confBox(last),
     h("ol",{id:"ranks"},(many?rows.slice(0,10):rows).map(r=>h("li",{class:r.out?"out":null},h("button",{"aria-pressed":String(!r.out&&r.n===sel),title:r.n,onclick:()=>{if(!r.out){sel=r.n;drawRes()}}},h("span",{class:"n"},r.n),h("span",{class:"bar"},h("i",{style:"width:"+(r.p*100)+"%"})),h("span",{class:"p"},pct(r.p))))))];
   if(many)kids.push(h("button",{class:"btn",onclick:()=>{R.dataset.all=1;drawRes()}},"나머지 "+(rows.length-10)+"명도 보기"));
   for(const n of last.notes||[])kids.push(h("p",{class:"note"},n));
   if(!outside&&last.hasOpen&&last.outside>=.75)kids.push(h("p",{class:"note"},"후보 중 누구와도 잘 맞지 않습니다. 명단에 없는 사람일 가능성을 의심해 보십시오."));
+
   if(last.bin)kids.push(h("p",{class:"muted"},last.bin.label+" 글의 기본 엔진 자가 시험 정확도는 "+rate(last.bin.acc)+"입니다("+last.bin.n+"건)."));
   kids.push(h("h2",{},"'"+cur.name+"'으로 본 근거"));
   const mx=Math.max(1,...last.cands.flatMap(c=>c.areas.map(a=>Math.abs(a.v))));
