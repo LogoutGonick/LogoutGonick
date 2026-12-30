@@ -300,14 +300,25 @@ func inFolds(m map[int]int, k int) bool {
 // calibrateModes 는 묶음마다 그 묶음을 뺀 자료로 판별기를 처음부터 다시 만들어
 // (가중치와 문체 색인 포함) 빠진 글을 두 모드로 채점하고, 모드별로 보정한다.
 func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
+	return calibrateWithRank(c, progress, nil)
+}
+func calibrateWithRank(c *Corpus, progress func(string), engine *Engine) map[Mode]calibration {
 	docs := calibrationSplit(c)
+	var folds [3]*embedding
+	advanced := map[Mode][]rankQuiz{}
+	limit := maxQuiz
+	if engine != nil {
+		limit = max(maxQuiz, min(10000, 4000000/len(engine.Names)))
+	}
+	legacy := make([]bool, len(docs))
 	selected := make([]bool, len(docs))
 	count := 0
 	for _, i := range rand.New(rand.NewSource(138)).Perm(len(docs)) {
-		if count == maxQuiz {
+		if count == limit {
 			break
 		}
 		if docs[i].fold >= 0 {
+			legacy[i] = count < maxQuiz
 			selected[i] = true
 			count++
 		}
@@ -321,12 +332,14 @@ func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
 			train.People[i].Name = p.Name
 		}
 		var test []quizText
+		var original []bool
 		for i, d := range docs {
 			if d.fold != k {
 				p := &train.People[d.author]
 				p.Texts = append(p.Texts, d.text)
 			} else if selected[i] {
 				test = append(test, d)
+				original = append(original, legacy[i])
 			}
 		}
 		if len(test) == 0 {
@@ -340,6 +353,17 @@ func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
 			continue
 		}
 		positions := authorPositions(ranker.Names)
+		vectors := make([]rankQuiz, len(test))
+		if engine != nil && count >= minCalibration && len(ranker.Names) == len(engine.Names) {
+			if progress != nil {
+				progress(fmt.Sprintf("A 방식 문체 임베딩과 샴 네트워크 학습 중 (%d/3)", k+1))
+			}
+			enc := trainEmbedding(train, ranker.Names, int64(532+k))
+			if enc != nil {
+				parallel(len(test), func(j int) { vectors[j].latent, vectors[j].twin = enc.encode(test[j].text.Body) })
+				folds[k] = &embedding{centers: enc.centers, twins: enc.twins}
+			}
+		}
 		for _, mode := range modes {
 			scores := make([]documentScore, len(test))
 			batch := make([]trial, len(test))
@@ -356,11 +380,40 @@ func calibrateModes(c *Corpus, progress func(string)) map[Mode]calibration {
 			for j, t := range batch {
 				if t.size > 0 {
 					a := positions[c.People[test[j].author].Name]
+					if folds[k] != nil {
+						r := vectors[j]
+						r.size = t.size
+						r.author = a
+						r.fold = k
+						r.p = make([]float64, len(ranker.Names))
+						for id, v := range scores[j].logs {
+							r.p[id] = math.Exp(v)
+						}
+						advanced[mode] = append(advanced[mode], r)
+					}
+					if !original[j] {
+						continue
+					}
 					byAuthor[a] = append(byAuthor[a], scores[j])
 					rows[mode] = append(rows[mode], t)
 				}
 			}
 			groupTrials(groups[mode], byAuthor)
+		}
+	}
+	if engine != nil && len(advanced[Style]) >= minCalibration {
+		engine.advanced = map[Mode]*reranker{}
+		if progress != nil {
+			progress("A 방식 순위와 신뢰도 교차 검증 중")
+		}
+		for _, mode := range modes {
+			engine.advanced[mode] = trainReranker(engine.Counts, advanced[mode], folds, mode)
+		}
+		if engine.advanced[Style] != nil || engine.advanced[Practical] != nil {
+			if progress != nil {
+				progress("전체 자료의 문체 임베딩과 샴 네트워크 학습 중")
+			}
+			engine.embedding = trainEmbedding(c, engine.Names, 531)
 		}
 	}
 	out := map[Mode]calibration{}

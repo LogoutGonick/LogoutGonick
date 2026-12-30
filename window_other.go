@@ -10,3 +10,4 @@ func runWindow(url string, wait func()) {
 	fmt.Println(url)
 	wait()
 }
+func pickFolder() (string, error) { return "", fmt.Errorf("윈도에서만 됩니다") }

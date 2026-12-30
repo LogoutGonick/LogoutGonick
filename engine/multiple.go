@@ -64,6 +64,14 @@ func groupTrials(rows map[int][]trial, byAuthor [][]documentScore) {
 
 // AnalyzeMany 는 각 칸을 같은 작성자가 쓴 독립된 글로 취급한다.
 func (e *Engine) AnalyzeMany(texts []string, mode Mode) *Result {
+	return e.analyzeBatch(texts, mode, false)
+}
+
+// Compare는 두 방식에서 같은 원본 점수와 근거를 공유한다.
+func (e *Engine) Compare(texts []string, mode Mode) *Result {
+	return e.analyzeBatch(texts, mode, true)
+}
+func (e *Engine) analyzeBatch(texts []string, mode Mode, compare bool) *Result {
 	var inputs []string
 	for _, s := range texts {
 		if t := Normalize(s); t != "" {
@@ -74,7 +82,11 @@ func (e *Engine) AnalyzeMany(texts []string, mode Mode) *Result {
 		return e.AnalyzeMode("", mode)
 	}
 	if len(inputs) == 1 {
-		return e.AnalyzeMode(inputs[0], mode)
+		r := e.AnalyzeMode(inputs[0], mode)
+		if compare {
+			e.applyRank(r, inputs, nil)
+		}
+		return r
 	}
 	if mode != Practical {
 		mode = Style
@@ -116,6 +128,9 @@ func (e *Engine) AnalyzeMany(texts []string, mode Mode) *Result {
 	out.Confidence = cal.predict(out.Cands[0].P, out.Cands[1].P, total)
 	if total < 20 {
 		out.Notes = append(out.Notes, "입력한 글의 총 길이가 20자 미만입니다. 순위는 참고용으로만 보세요.")
+	}
+	if compare {
+		e.applyRank(out, inputs, docs)
 	}
 	return out
 }

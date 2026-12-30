@@ -28,8 +28,9 @@ const appName = "로갓고닉"
 var indexHTML []byte
 
 type app struct {
-	dir string // 자료 폴더
-	key string
+	dir                  string // 자료 폴더
+	defaultDir, settings string
+	key                  string
 
 	mu       sync.RWMutex
 	eng      *engine.Engine
@@ -66,7 +67,7 @@ func exampleCorpus() *engine.Corpus {
 // signature 는 자료 폴더가 바뀌었는지 빠르게 알아보기 위한 값이다.
 func (a *app) signature() string {
 	var n, size, mt int64
-	filepath.WalkDir(a.dir, func(p string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(a.currentDir(), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
@@ -124,13 +125,17 @@ func (a *app) buildLocked(demo bool) {
 func (a *app) watch() {
 	prev := ""
 	for range time.Tick(3 * time.Second) {
+		if !a.buildMu.TryLock() {
+			continue
+		}
 		s := a.signature()
 		a.mu.RLock()
 		old := a.sig
 		a.mu.RUnlock()
 		if s != old && s == prev {
-			a.build(false)
+			a.buildLocked(false)
 		}
+		a.buildMu.Unlock()
 		prev = s
 	}
 }
@@ -158,7 +163,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
 		defer a.mu.RUnlock()
-		out := map[string]any{"building": a.building, "step": a.step, "demo": a.demo, "error": a.errMsg, "gen": a.gen, "dir": a.dir, "screens": a.conns.Load()}
+		out := map[string]any{"building": a.building, "step": a.step, "demo": a.demo, "error": a.errMsg, "gen": a.gen, "dir": a.dir, "defaultDir": a.defaultDir, "screens": a.conns.Load()}
 		if a.corpus != nil {
 			n := 0
 			names := []string{}
@@ -175,6 +180,7 @@ func (a *app) handler() http.Handler {
 		}
 		if a.eng != nil {
 			out["self"] = a.eng.Self
+			out["advanced"] = a.eng.AdvancedModes()
 		}
 		writeJSON(w, out)
 	})
@@ -221,7 +227,7 @@ func (a *app) handler() http.Handler {
 		if q.Texts == nil {
 			q.Texts = []string{q.Text}
 		}
-		writeJSON(w, e.AnalyzeMany(q.Texts, q.Mode))
+		writeJSON(w, e.Compare(q.Texts, q.Mode))
 	})
 	mux.HandleFunc("POST /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		a.build(r.URL.Query().Get("on") == "1")
@@ -231,6 +237,7 @@ func (a *app) handler() http.Handler {
 		var q struct {
 			Name, Text, Code string
 			Texts            []string
+			Gen              *int
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&q); err != nil {
 			fail(w, "내용을 읽지 못했습니다.")
@@ -240,7 +247,16 @@ func (a *app) handler() http.Handler {
 		defer a.buildMu.Unlock()
 		a.mu.RLock()
 		demo, c := a.demo, a.corpus
+		stale := q.Gen != nil && *q.Gen != a.gen
 		a.mu.RUnlock()
+		if stale {
+			fail(w, "자료가 바뀌었습니다. 저장할 인물을 다시 확인하세요.")
+			return
+		}
+		if info, err := os.Stat(a.dir); err != nil || !info.IsDir() {
+			fail(w, "자료 폴더를 다시 연결하세요.")
+			return
+		}
 		if demo {
 			fail(w, "연습 모드에서는 저장하지 않습니다. 내 자료로 돌아간 뒤 저장하십시오.")
 			return
@@ -281,9 +297,12 @@ func (a *app) handler() http.Handler {
 		a.buildLocked(false)
 		writeJSON(w, map[string]bool{"ok": true})
 	})
+	mux.HandleFunc("POST /api/folder", a.connectFolder)
+	mux.HandleFunc("POST /api/browse", browseFolder)
 	mux.HandleFunc("POST /api/open", func(w http.ResponseWriter, r *http.Request) {
-		if err := openPath(a.dir); err != nil {
-			fail(w, "폴더를 열지 못했습니다: "+a.dir)
+		dir := a.currentDir()
+		if err := openPath(dir); err != nil {
+			fail(w, "폴더를 열지 못했습니다: "+dir)
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})
@@ -429,7 +448,21 @@ func main() {
 	noWin := flag.Bool("nowindow", false, "개발용: 창을 띄우지 않는다")
 	flag.Parse()
 
-	mkErr := os.MkdirAll(*dir, 0o755)
+	defaultDir := filepath.Join(base, "자료")
+	settings := filepath.Join(base, ".data-folder")
+	explicit := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "data" {
+			explicit = true
+		}
+	})
+	if !explicit {
+		*dir = remembered(settings, defaultDir)
+	}
+	var mkErr error
+	if explicit || *dir == defaultDir {
+		mkErr = os.MkdirAll(*dir, 0755)
+	}
 	if *check {
 		s, ok := checkReport(*dir)
 		out := filepath.Join(filepath.Dir(*dir), "점검결과.txt")
@@ -440,11 +473,11 @@ func main() {
 		}
 		return
 	}
-	if mkErr != nil {
+	if mkErr != nil && explicit {
 		alert("자료 폴더를 만들 수 없습니다.\n\n" + *dir + "\n\n프로그램을 바탕 화면이나 문서 폴더처럼 쓰기가 되는 곳으로 옮긴 뒤 다시 실행하십시오.")
 		return
 	}
-	a := &app{dir: *dir, key: *key}
+	a := &app{dir: *dir, key: *key, settings: settings, defaultDir: defaultDir}
 	if a.key == "" {
 		b := make([]byte, 16)
 		rand.Read(b)

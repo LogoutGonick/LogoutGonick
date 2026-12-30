@@ -11,16 +11,18 @@ import (
 
 // Engine 은 한 자료 폴더로 학습을 마친 판별기다.
 type Engine struct {
-	Names  []string
-	Counts []int
-	Chars  []int
-	style  *styleIndex
-	v      *vocab
-	m      *model
-	w      []float64
-	open   []float64
-	Self   SelfTest
-	conf   map[Mode]calibration // 모드별 1위 신뢰도 보정. 순위와는 무관하다.
+	Names     []string
+	Counts    []int
+	Chars     []int
+	style     *styleIndex
+	v         *vocab
+	m         *model
+	w         []float64
+	open      []float64
+	Self      SelfTest
+	advanced  map[Mode]*reranker
+	embedding *embedding
+	conf      map[Mode]calibration // 모드별 1위 신뢰도 보정. 순위와는 무관하다.
 }
 
 // SelfTest 는 가진 자료의 일부를 숨기고 스스로 맞혀 본 결과다.
@@ -131,7 +133,7 @@ func Build(c *Corpus, progress func(string)) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e.conf = calibrateModes(c, progress)
+	e.conf = calibrateWithRank(c, progress, e)
 	return e, nil
 }
 
@@ -505,15 +507,25 @@ type AreaVal struct {
 }
 
 // Result 는 글 하나의 판별 결과다.
+type Comparison struct {
+	Active     bool        `json:"active"`
+	Ranking    []RankEntry `json:"ranking"`
+	Confidence *Confidence `json:"confidence"`
+}
+type RankEntry struct {
+	Name string  `json:"name"`
+	P    float64 `json:"p"`
+}
 type Result struct {
-	Documents int         `json:"documents,omitempty"`
-	Mode      Mode        `json:"mode"`
-	Size      int         `json:"size"`
-	Cands     []Candidate `json:"cands"`
-	Outside   float64     `json:"outside"` // 명단 밖 인물일 확률(반반이라고 놓고 시작)
-	HasOpen   bool        `json:"hasOpen"`
-	Bin       *LengthBin  `json:"bin"`
-	Notes     []string    `json:"notes"`
+	Comparison *Comparison `json:"comparison,omitempty"`
+	Documents  int         `json:"documents,omitempty"`
+	Mode       Mode        `json:"mode"`
+	Size       int         `json:"size"`
+	Cands      []Candidate `json:"cands"`
+	Outside    float64     `json:"outside"` // 명단 밖 인물일 확률(반반이라고 놓고 시작)
+	HasOpen    bool        `json:"hasOpen"`
+	Bin        *LengthBin  `json:"bin"`
+	Notes      []string    `json:"notes"`
 	// 등록된 후보 1위에 대한 보정 신뢰도. 명단 안의 작성자라고 가정한 값이다.
 	Confidence *Confidence `json:"confidence"`
 }

@@ -112,9 +112,29 @@ td b{font-weight:700}
 .accountList{display:grid;gap:10px}
 #accountChoice{max-width:100%;padding:8px;background:var(--sheet);color:var(--ink);border:1px solid var(--line)}
 @media(max-width:760px){header{flex-wrap:wrap;gap:4px}.pair{grid-template-columns:1fr}.decision{display:flex;align-items:center;justify-content:space-between}nav button{padding:10px 7px}}
+dialog{width:min(560px,90vw);border:1px solid var(--line);border-radius:10px;background:var(--sheet);color:inherit;padding:24px}
+dialog::backdrop{background:rgba(15,20,24,.4)}
+#folderPath{flex:1;min-width:180px}
+#folderError{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mark)}
+.path{overflow-wrap:anywhere}
+#compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+#compare button{text-align:left;min-width:0;padding:10px 13px}
+#compare button[aria-pressed=true]{border-color:var(--mark);box-shadow:inset 0 0 0 1px var(--mark)}
+#compare strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
+#compare button[aria-pressed=true] .cap{color:var(--mark)}
 </style>
 </head>
 <body>
+<dialog id="folderDialog" aria-labelledby="folderTitle">
+ <h2 id="folderTitle">자료 폴더 연결</h2>
+ <p>인물별 폴더가 바로 들어 있는 폴더를 선택하세요. 글을 복사하거나 옮기지 않습니다.</p>
+ <form id="folderForm">
+ <div class="row"><input id="folderPath" type="text" required aria-label="자료 폴더 경로" autocomplete="off" placeholder="전체 경로 입력"><button type="button" class="btn" id="browse">찾아보기</button></div>
+ <p class="muted">새 글과 계정 연결 정보도 이곳에 저장합니다. 다음 실행에도 연결이 유지됩니다.</p>
+ <p role="alert" id="folderError"></p>
+ <div class="row"><button type="button" class="btn" id="defaultFolder">기본 폴더로 복귀</button><button type="button" class="btn" style="margin-left:auto" id="folderCancel">취소</button><button class="btn main" type="submit">연결</button></div>
+ </form>
+</dialog>
 <header>
   <h1>로갓고닉</h1>
   <nav role="tablist">
@@ -133,7 +153,7 @@ td b{font-weight:700}
         <label><input type="radio" name="mode" value="style" checked autocomplete="off"><span>문체 판별</span></label>
         <label><input type="radio" name="mode" value="practical" autocomplete="off"><span>실전 추정</span></label>
       </div>
-      <div id="modeHint" class="muted" aria-live="polite">글의 표현과 구조를 비교합니다. 작성 빈도 가중치는 적용하지 않습니다.</div>
+      <div id="modeHint" class="muted" aria-live="polite">표현과 구조를 우선합니다. A 방식은 상위 5명을 비교할 때 글 수도 참고합니다.</div>
     </div>
     <div class="entryHead">
       <div class="row"><span class="cap">같은 사람의 글과 댓글</span>
@@ -195,44 +215,96 @@ function noData(){
   const few=st.people===1;
   return h("div",{class:"empty"},h("h2",{},few?"인물이 한 명뿐입니다":"아직 인물 자료가 없습니다"),
     h("p",{},few?"비교하려면 두 명 이상의 자료가 필요합니다.":"자료 폴더에 인물별로 글을 넣으면 자동으로 읽어 들입니다. 넣는 방법은 함께 드린 'AI 자료수집 설명서'에 있습니다."),
-    h("div",{class:"row"},h("button",{class:"btn main",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",onclick:()=>demo(1)},"가상 인물 5명으로 연습하기")));
+    h("div",{class:"row"},h("button",{class:"btn main",onclick:chooseFolder},"자료 폴더 연결"),h("button",{class:"btn",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",onclick:()=>demo(1)},"가상 인물 5명으로 연습하기")));
 }
+const folderDialog=$("#folderDialog"),folderPath=$("#folderPath"),folderError=$("#folderError");
+function chooseFolder(){
+  folderPath.value=st.dir||"";
+  $("#defaultFolder").title=st.defaultDir||"";
+  folderError.textContent="";
+  folderDialog.showModal();folderPath.select();
+}
+$("#folderCancel").onclick=()=>folderDialog.close();
+$("#browse").onclick=async()=>{
+  folderError.textContent="";
+  $("#browse").disabled=true;
+  try{const r=await api("/api/browse",{});if(r.path)folderPath.value=r.path}
+  catch(e){folderError.textContent=e.message}
+  finally{$("#browse").disabled=false}
+};
+async function connectFolder(useDefault){
+  const controls=Array.from($("#folderForm").elements);
+  controls.forEach(c=>c.disabled=true);
+  folderError.textContent="자료를 읽는 중입니다. 연결 후 자동으로 학습합니다.";
+  try{
+    await api("/api/folder",{path:folderPath.value,default:useDefault});
+    folderDialog.close();await poll();
+  }catch(e){folderError.textContent=e.message}
+  finally{controls.forEach(c=>c.disabled=false)}
+}
+$("#folderForm").onsubmit=e=>{e.preventDefault();connectFolder(false)};
+$("#defaultFolder").onclick=()=>connectFolder(true);
 async function openDir(){try{await api("/api/open",{})}catch(e){alert(e.message)}}
 async function demo(on){const p=api("/api/demo?on="+on,{});setTimeout(poll,60);await p;await poll();if(on&&!filled().length){$("#txt").value="다들 잘 주무셨어요? ㅠㅠ\n\n저는 한숨도 못 잤어요~\n\n혹시 새로 나온 얘기 있나요?";changed()}}
 
+let showOriginal=false;
+function displayResult(){
+  if(!showOriginal||!last?.comparison?.active)return last;
+  const byName=new Map(last.cands.map(c=>[c.name,c]));
+  return {...last,confidence:last.comparison.confidence,cands:last.comparison.ranking.map(r=>({...byName.get(r.name),p:r.p}))};
+}
+function comparisonPanel(){
+  const ref=last.comparison;
+  if(!ref?.active)return h("p",{class:"note"},"A 방식을 학습할 독립 표본이 부족해 1.3.0 결과를 표시합니다.");
+  const panel=h("div",{id:"compare",role:"group","aria-label":"판별 방식별 1위 비교"});
+  for(const original of [false,true]){
+    const list=original?ref.ranking:last.cands,confidence=original?ref.confidence:last.confidence;
+    const label=original?"1.3.0":"A 방식 · 1.4.0";
+    panel.append(h("button",{class:"btn","aria-pressed":String(original===showOriginal),title:list[0].name,onclick:()=>{
+      showOriginal=original;sel=list[0].name;drawRes()
+    }},h("span",{class:"cap"},label),h("strong",{},"1위 "+list[0].name),
+    h("span",{class:"muted"},confidence?.estimate==null?"신뢰도 표본 부족":"신뢰도 "+(Math.floor(confidence.estimate*1000)/10).toFixed(1)+"%")));
+  }
+  return [panel,h("p",{class:"muted",style:"margin:0 0 10px"},(ref.ranking[0].name===last.cands[0].name?"두 방식의 1위가 같습니다.":"두 방식의 1위가 다릅니다.")+" 위 카드를 누르면 해당 순위와 신뢰도를 봅니다.")];
+}
 function drawRes(){
   const R=$("#res");
   if(!st.self){R.replaceChildren(st.building?h("div",{class:"empty"},h("p",{},"자료를 읽고 있습니다.")):noData());return}
   if(!last||!last.cands){R.replaceChildren(h("div",{class:"empty"},h("h2",{},"왼쪽에 글을 넣으면 바로 판별합니다"),
     h("p",{},"후보는 "+st.people+"명입니다. 모드 적용 전 기본 엔진으로 시험한 결과 "+rate(st.self.acc)+"를 맞혔습니다. 아무나 찍으면 "+rate(st.self.chance)+"입니다."),
     st.demo&&h("button",{class:"btn",onclick:()=>demo(0)},"연습 끝내고 내 자료로 돌아가기")));return}
-  const po=outside&&last.hasOpen?last.outside:0;
-  let rows=last.cands.map(c=>({n:c.name,p:c.p*(1-po),c}));
+  const view=displayResult();
+  const po=outside&&view.hasOpen?view.outside:0;
+  let rows=view.cands.map(c=>({n:c.name,p:c.p*(1-po),c}));
   if(po)rows.push({n:"명단에 없는 사람",p:po,out:true});
   rows.sort((a,b)=>b.p-a.p);
-  if(!last.cands.some(c=>c.name===sel))sel=last.cands[0].name;
-  const cur=last.cands.find(c=>c.name===sel);
+  if(!view.cands.some(c=>c.name===sel))sel=view.cands[0].name;
+  const cur=view.cands.find(c=>c.name===sel);
   const many=rows.length>12&&!R.dataset.all;
-  const kids=[h("div",{class:"row"},h("span",{class:"cap"},"후보별 순위 점수"),
-    last.hasOpen&&h("label",{class:"muted row",style:"margin-left:auto;gap:6px;cursor:pointer"},h("input",{type:"checkbox",checked:outside,onchange:e=>{outside=e.target.checked;drawRes()}}),"명단에 없는 사람일 수도 있음")),
-    confBox(last),
+  const kids=[comparisonPanel(),h("div",{class:"row"},h("span",{class:"cap"},"후보별 순위 점수"),
+    view.hasOpen&&h("label",{class:"muted row",style:"margin-left:auto;gap:6px;cursor:pointer"},h("input",{type:"checkbox",checked:outside,onchange:e=>{outside=e.target.checked;drawRes()}}),"명단에 없는 사람일 수도 있음")),
+    confBox(view),
     h("ol",{id:"ranks"},(many?rows.slice(0,10):rows).map(r=>h("li",{class:r.out?"out":null},h("button",{"aria-pressed":String(!r.out&&r.n===sel),title:r.n,onclick:()=>{if(!r.out){sel=r.n;drawRes()}}},h("span",{class:"n"},r.n),h("span",{class:"bar"},h("i",{style:"width:"+(r.p*100)+"%"})),h("span",{class:"p"},pct(r.p))))))];
   if(many)kids.push(h("button",{class:"btn",onclick:()=>{R.dataset.all=1;drawRes()}},"나머지 "+(rows.length-10)+"명도 보기"));
-  for(const n of last.notes||[])kids.push(h("p",{class:"note"},n));
-  if(!outside&&last.hasOpen&&last.outside>=.75)kids.push(h("p",{class:"note"},"후보 중 누구와도 잘 맞지 않습니다. 명단에 없는 사람일 가능성을 의심해 보십시오."));
+  for(const n of view.notes||[])kids.push(h("p",{class:"note"},n));
+  if(!outside&&view.hasOpen&&view.outside>=.75)kids.push(h("p",{class:"note"},"후보 중 누구와도 잘 맞지 않습니다. 명단에 없는 사람일 가능성을 의심해 보십시오."));
 
-  if(last.bin)kids.push(h("p",{class:"muted"},last.bin.label+" 글의 기본 엔진 자가 시험 정확도는 "+rate(last.bin.acc)+"입니다("+last.bin.n+"건)."));
+  if(view.bin)kids.push(h("p",{class:"muted"},view.bin.label+" 글의 기본 엔진 자가 시험 정확도는 "+rate(view.bin.acc)+"입니다("+view.bin.n+"건)."));
   kids.push(h("h2",{},"'"+cur.name+"'으로 본 근거"));
+  if(last.comparison?.active){
+    const pos=list=>list.findIndex(c=>c.name===cur.name)+1;
+    kids.push(h("p",{class:"muted"},"등록 후보 순위 · A 방식 "+pos(last.cands)+"위 / 1.3.0 "+pos(last.comparison.ranking)+"위. 아래는 두 방식이 공유하는 기본 문체 근거입니다."));
+  }
   kids.push(accountHistory(cur.name));
-  const mx=Math.max(1,...last.cands.flatMap(c=>c.areas.map(a=>Math.abs(a.v))));
+  const mx=Math.max(1,...view.cands.flatMap(c=>c.areas.map(a=>Math.abs(a.v))));
   kids.push(h("div",{class:"areas",role:"img","aria-label":"영역별로 다른 후보보다 얼마나 닮았는지"},cur.areas.map(a=>{const w=Math.min(50,Math.abs(a.v)/mx*50);return[h("span",{},a.name),h("span",{class:"axis"},h("i",{style:(a.v>=0?"left:50%;background:var(--mark)":"right:50%;background:var(--anti)")+";width:"+w+"%"}))]})),
     h("p",{class:"muted",style:"margin:4px 0 0"},"오른쪽으로 길면 다른 후보보다 닮았고, 왼쪽으로 길면 덜 닮았습니다."));
-  if(cur.example)kids.push(h("p",{class:"muted"},"영역별 점수는 전체 평균입니다. 아래 세부 근거는 이 후보의 점수가 가장 높았던 "+last.slots[cur.example-1]+"번 입력칸 기준입니다."));
+  if(cur.example)kids.push(h("p",{class:"muted"},"영역별 점수는 전체 평균입니다. 아래 세부 근거는 이 후보의 점수가 가장 높았던 "+view.slots[cur.example-1]+"번 입력칸 기준입니다."));
   const tbl=(l,cls)=>h("table",{class:cls},h("thead",{},h("tr",{},h("th",{},"이 글의 습관"),h("th",{class:"num"},cur.name),h("th",{class:"num"},"다른 후보 평균"))),h("tbody",{},l.map(e=>h("tr",{},h("td",{},e.habit," ",h("span",{class:"val"},e.value),e.n>1?h("span",{class:"muted"}," "+e.n+"번"):null),h("td",{class:"num"},h("b",{},rate(e.mine))),h("td",{class:"num"},rate(e.others))))));
   if(cur.for&&cur.for.length)kids.push(h("h3",{},"맞는 점"),tbl(cur.for));
   if(cur.anti&&cur.anti.length)kids.push(h("h3",{},"안 맞는 점"),tbl(cur.anti,"anti"));
   if(cur.words&&cur.words.length)kids.push(h("h3",{},"이 사람이 유독 자주 쓰는 말이 들어 있음"),h("p",{style:"margin:0"},cur.words.join(", ")));
-  R.replaceChildren(...kids.filter(Boolean));
+  R.replaceChildren(...kids.flat().filter(Boolean));
 }
 
 const entries=$("#entries");
@@ -273,7 +345,7 @@ async function judge(){
     const r=await api("/api/analyze",{texts,mode:$("input[name=mode]:checked").value});
     if(my!==seq)return;
     r.slots=items.map(t=>all.indexOf(t)+1);
-    last=r;sel=r.cands&&r.cands.length?r.cands[0].name:null;drawRes();
+    showOriginal=false;last=r;sel=r.cands&&r.cands.length?r.cands[0].name:null;drawRes();
   }catch(e){if(my===seq){last=null;$("#res").replaceChildren(h("p",{class:"note"},e.message))}}
 }
 addEntry();
@@ -281,7 +353,7 @@ entries.addEventListener("input",changed);
 $("#addEntry").onclick=()=>{const t=addEntry();t.focus();t.scrollIntoView({block:"nearest"})};
 document.querySelectorAll("input[name=mode]").forEach(input=>input.onchange=()=>{
   clearTimeout(tm);
-  $("#modeHint").textContent=input.value==="practical"?"작성 빈도를 반영합니다. 자료에 글이 많은 사람이 유리합니다.":"글의 표현과 구조를 비교합니다. 작성 빈도 가중치는 적용하지 않습니다.";
+  $("#modeHint").textContent=input.value==="practical"?"작성 빈도를 반영합니다. A 방식은 상위 10명을 다시 비교합니다.":"표현과 구조를 우선합니다. A 방식은 상위 5명을 비교할 때 글 수도 참고합니다.";
   last=null;drawRes();judge();
 });
 $("#clear").onclick=()=>{entries.replaceChildren();addEntry().focus();changed()};
@@ -292,7 +364,7 @@ $("#save").onclick=async()=>{
   if(!$("#accountChoice").hidden&&!code){m.textContent="저장할 계정을 선택하세요.";return}
   if(st.names&&!st.names.includes(n)&&!confirm("'"+n+"'은 새 인물입니다. 새로 만들까요?"))return;
   b.disabled=true;m.textContent="";
-  try{await api("/api/add",{name:n,texts,code});m.textContent="'"+n+"'의 자료로 "+texts.length+"건 저장했습니다";await poll()}
+  try{await api("/api/add",{name:n,texts,code,gen});m.textContent="'"+n+"'의 자료로 "+texts.length+"건 저장했습니다";await poll()}
   catch(e){m.textContent=e.message}finally{b.disabled=false}
 };
 
@@ -369,7 +441,8 @@ function drawData(){
   const D=$("#dat"),s=st.self,k=[];
   k.push(h("div",{class:"cap"},st.demo?"연습용 가상 인물을 보고 있습니다":"자료 폴더"));
   k.push(h("p",{class:"path"},st.dir||""));
-  k.push(h("div",{class:"row"},h("button",{class:"btn main",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",disabled:st.building,onclick:()=>demo(st.demo?0:1)},st.demo?"연습 끝내고 내 자료로 돌아가기":"가상 인물 5명으로 연습하기"),h("span",{class:"muted"},"폴더 내용이 바뀌면 몇 초 안에 스스로 다시 읽습니다.")));
+  k.push(h("div",{class:"row"},h("button",{class:"btn main",onclick:chooseFolder},"자료 폴더 연결"),h("button",{class:"btn",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",disabled:st.building,onclick:()=>demo(st.demo?0:1)},st.demo?"연습 끝내고 내 자료로 돌아가기":"가상 인물 5명으로 연습하기"),h("span",{class:"muted"},"폴더 내용이 바뀌면 몇 초 안에 스스로 다시 읽습니다.")));
+  if(st.advanced)k.push(h("p",{class:"muted"},"기본 판별 방식 · 문체 "+(st.advanced.style?"A":"1.3.0")+" / 실전 "+(st.advanced.practical?"A":"1.3.0")));
   if(st.error)k.push(h("p",{class:"note"},st.error+"."));
   if(s&&s.n){k.push(h("h2",{},"기본 엔진 자가 시험 (모드 적용 전)"),h("p",{},"가진 글의 일부를 숨기고 맞혀 본 결과, 1순위가 정답인 비율은 ",h("b",{},rate(s.acc)),", 3순위 안에 정답이 든 비율은 ",h("b",{},rate(s.top3)),"입니다. 아무나 찍으면 "+rate(s.chance)+"입니다."),
     h("table",{style:"max-width:460px"},h("thead",{},h("tr",{},h("th",{},"글 길이"),h("th",{class:"num"},"시험한 글"),h("th",{class:"num"},"정답"))),h("tbody",{},s.bins.filter(b=>b.n).map(b=>h("tr",{},h("td",{},b.label),h("td",{class:"num"},b.n+"건"),h("td",{class:"num"},rate(b.acc)))))))}
@@ -380,8 +453,11 @@ function drawData(){
   D.replaceChildren(...k.filter(Boolean));
 }
 async function poll(){
+  const previous=st.dir;
   try{st=await api("/api/status")}catch(e){$("#stat").textContent="프로그램과 연결이 끊겼습니다";return}
+  if(previous&&previous!==st.dir){$("#who").value="";$("#saved").textContent="";last=null;sel=null;seq++}
   const S=$("#stat");
+  if(folderDialog.open&&st.building)folderError.textContent=st.step;
   if(st.building)S.replaceChildren(h("span",{class:"busy"}),st.step);
   else S.textContent=(st.demo?"연습 중. ":"")+(st.people?"인물 "+st.people+"명, 글 "+st.texts.toLocaleString()+"건":"자료 없음")+((st.issues||[]).some(i=>i.level==="오류")?", 고칠 자료 있음":"");
   if(st.gen!==gen||accountGen!==gen){gen=st.gen;await refreshAccounts(gen);$("#names").replaceChildren(...(st.names||[]).map(n=>h("option",{value:n})));await judge();drawPeople();drawData()}
