@@ -1,12 +1,22 @@
 # 로갓고닉
 
-**로갓고닉 v1.2.0**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
+**로갓고닉 v1.3.0**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
 
 ## 다운로드와 실행
 
-- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.2.0/LogoutGonick-v1.2.0-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
-- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.2.0/LogoutGonick-v1.2.0-windows-x64.exe)를 기존 `자료` 폴더 옆에 두세요. 기존 자료 형식과 한 건을 입력했을 때의 판별 방식은 그대로입니다.
+- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.3.0/LogoutGonick-v1.3.0-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
+- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.3.0/LogoutGonick-v1.3.0-windows-x64.exe)를 기존 `자료` 폴더 옆에 두세요. 기존 자료 형식과 한 건을 입력했을 때의 판별 방식은 그대로입니다.
 - [최신 릴리스와 무결성 확인 파일](https://github.com/LogoutGonick/LogoutGonick/releases/latest)
+
+## 계정 이력과 분신술
+
+자료 폴더는 `닉네임(식별코드)` 형식을 사용합니다. 글마다 `@식별코드`, `@닉네임`, `@날짜`를 넣으면 같은 코드의 글을 합쳐 학습합니다. 닉네임이 같아도 코드가 다르면 후보가 분리됩니다. [자료 작성 예시](docs/AI_자료수집_설명서.md)를 참고하세요.
+
+**분신술**에서 이전 닉네임과 문체 유사도 90% 이상인 계정 쌍을 확인하세요. 각 계정의 중복 본문을 제외한 뒤 문자·어절 구조와 글버릇 빈도 벡터의 코사인 유사도를 각각 구해 반씩 반영합니다. 이 수치는 동일인일 확률이 아닙니다. 특히 짧은 상용구는 다른 사람도 비슷하게 쓸 수 있습니다.
+
+- **동일인**을 누르고 확인하면 두 계정과 이미 연결된 계정들을 한 후보로 다시 학습합니다. **연결 해제**로 되돌릴 수 있습니다.
+- 원문은 이동하지 않습니다. 연결 기록은 자료 폴더 안의 `_account_links.json`에 보관합니다. 합친 인물에 새 글을 저장할 때는 실제 작성 계정을 선택하세요.
+- 식별코드 없는 일반 닉네임 자료는 기존 폴더에 유지됩니다. 코드가 없는 자료의 과거 이력은 자동으로 복원되지 않습니다.
 
 ## 글과 댓글을 함께 판별하기
 

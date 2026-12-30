@@ -102,6 +102,16 @@ td b{font-weight:700}
 @keyframes b{to{opacity:.2}}
 @media (prefers-reduced-motion:reduce){.busy{animation:none}}
 @media (max-width:860px){#judge{grid-template-columns:1fr;height:auto}.left,.right{overflow:visible}.left{border-right:0}.people{grid-template-columns:1fr}}
+.pair{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:18px;padding:16px;margin:10px 0;border:1px solid var(--line);background:var(--sheet);border-radius:7px}
+.acct{min-width:0;overflow-wrap:anywhere}
+.acct code{color:var(--mark);font-size:14px}
+.history{margin-top:5px;font-size:14px}
+.decision{display:grid;gap:6px;text-align:center;min-width:110px}
+.decision strong{font-size:21px;color:var(--mark)}
+.twinSummary,.accountList{border-left:3px solid var(--mark);padding:9px 12px;margin:10px 0;background:var(--sheet)}
+.accountList{display:grid;gap:10px}
+#accountChoice{max-width:100%;padding:8px;background:var(--sheet);color:var(--ink);border:1px solid var(--line)}
+@media(max-width:760px){header{flex-wrap:wrap;gap:4px}.pair{grid-template-columns:1fr}.decision{display:flex;align-items:center;justify-content:space-between}nav button{padding:10px 7px}}
 </style>
 </head>
 <body>
@@ -110,6 +120,7 @@ td b{font-weight:700}
   <nav role="tablist">
     <button role="tab" data-t="judge" aria-selected="true">판별</button>
     <button role="tab" data-t="people" aria-selected="false">인물 지문</button>
+    <button role="tab" data-t="twins" aria-selected="false">분신술</button>
     <button role="tab" data-t="data" aria-selected="false">자료</button>
   </nav>
   <div id="stat" role="status"></div>
@@ -137,6 +148,7 @@ td b{font-weight:700}
       <div class="muted">입력한 글을 한 사람의 자료로 한 건씩 저장합니다.</div>
       <div class="row" style="margin-top:8px">
         <input type="text" id="who" list="names" placeholder="인물 이름" aria-label="인물 이름"><datalist id="names"></datalist>
+        <select id="accountChoice" aria-label="저장할 계정" hidden></select>
         <button class="btn" id="save">이 글 저장</button><span class="muted" id="saved" role="status"></span>
       </div>
     </div>
@@ -144,6 +156,7 @@ td b{font-weight:700}
   <div class="right" id="res"></div>
 </section>
 <section id="people" hidden><div class="page" id="ppl"></div></section>
+<section id="twins" hidden><div class="page" id="twinsBody"></div></section>
 <section id="data" hidden><div class="page" id="dat"></div></section>
 </main>
 <script>
@@ -176,7 +189,7 @@ function confBox(r){
 let st={},last=null,sel=null,gen=-1,outside=false,seq=0;
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.t));
-function show(t){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));for(const s of ["judge","people","data"])$("#"+s).hidden=s!==t}
+function show(t){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));for(const s of ["judge","people","twins","data"])$("#"+s).hidden=s!==t}
 
 function noData(){
   const few=st.people===1;
@@ -210,6 +223,7 @@ function drawRes(){
 
   if(last.bin)kids.push(h("p",{class:"muted"},last.bin.label+" 글의 기본 엔진 자가 시험 정확도는 "+rate(last.bin.acc)+"입니다("+last.bin.n+"건)."));
   kids.push(h("h2",{},"'"+cur.name+"'으로 본 근거"));
+  kids.push(accountHistory(cur.name));
   const mx=Math.max(1,...last.cands.flatMap(c=>c.areas.map(a=>Math.abs(a.v))));
   kids.push(h("div",{class:"areas",role:"img","aria-label":"영역별로 다른 후보보다 얼마나 닮았는지"},cur.areas.map(a=>{const w=Math.min(50,Math.abs(a.v)/mx*50);return[h("span",{},a.name),h("span",{class:"axis"},h("i",{style:(a.v>=0?"left:50%;background:var(--mark)":"right:50%;background:var(--anti)")+";width:"+w+"%"}))]})),
     h("p",{class:"muted",style:"margin:4px 0 0"},"오른쪽으로 길면 다른 후보보다 닮았고, 왼쪽으로 길면 덜 닮았습니다."));
@@ -274,17 +288,79 @@ $("#clear").onclick=()=>{entries.replaceChildren();addEntry().focus();changed()}
 $("#save").onclick=async()=>{
   const n=$("#who").value.trim(),b=$("#save"),m=$("#saved"),texts=filled().map(t=>t.value);
   if(!texts.length||!n){m.textContent="글과 인물 이름을 입력하세요.";return}
+  const code=$("#accountChoice").value;
+  if(!$("#accountChoice").hidden&&!code){m.textContent="저장할 계정을 선택하세요.";return}
   if(st.names&&!st.names.includes(n)&&!confirm("'"+n+"'은 새 인물입니다. 새로 만들까요?"))return;
   b.disabled=true;m.textContent="";
-  try{await api("/api/add",{name:n,texts});m.textContent="'"+n+"'의 자료로 "+texts.length+"건 저장했습니다";await poll()}
+  try{await api("/api/add",{name:n,texts,code});m.textContent="'"+n+"'의 자료로 "+texts.length+"건 저장했습니다";await poll()}
   catch(e){m.textContent=e.message}finally{b.disabled=false}
 };
+
+let accounts=[],pairs=[],links=[],legacy=0,linkBusy=false,accountGen=-1;
+const accountName=a=>a.nick+"("+a.code+")";
+function accountInfo(a){
+  return h("div",{class:"acct"},h("b",{},a.nick)," ",h("code",{},a.code),
+    h("div",{class:"muted"},a.count+"건"+(a.date?" · 최근 닉네임 확인 "+a.date:" · 날짜 미상")),
+    a.previous?.length?h("div",{class:"history"},"이전 닉네임 · "+a.previous.join(" / ")):null);
+}
+function accountHistory(name){
+  const group=accounts.filter(a=>a.person===name);
+  return group.length?h("div",{class:"accountList"},group.map(accountInfo)):null;
+}
+function saveOptions(){
+  const field=$("#accountChoice"),prev=field.value;
+  const group=accounts.filter(a=>a.person===$("#who").value.trim());
+  field.hidden=group.length<2;
+  field.replaceChildren(h("option",{value:""},"저장할 계정 선택"),...group.map(a=>h("option",{value:a.code},accountName(a))));
+  if(group.some(a=>a.code===prev))field.value=prev;
+}
+$("#who").addEventListener("input",saveOptions);
+async function changeLink(pair,undo){
+  if(linkBusy||accountGen!==gen||st.building)return;
+  const {A,B}=pair;
+  if(!confirm(undo?A+" ↔ "+B+" 연결을 해제하고 다시 학습할까요?":A+" ↔ "+B+" 계정을 동일인으로 확인하셨나요? 연결된 계정의 글도 함께 학습합니다. 원문은 그대로 유지됩니다."))return;
+  linkBusy=true;drawTwins();
+  try{await api("/api/link",{A,B,undo,gen:accountGen});await poll()}
+  catch(e){alert(e.message)}finally{linkBusy=false;drawTwins()}
+}
+function drawTwins(){
+  const root=$("#twinsBody"),byId=new Map(accounts.map(a=>[a.code,a]));
+  const info=code=>byId.has(code)?accountInfo(byId.get(code)):h("div",{},code," · 현재 자료 없음");
+  function pairCard(p,undo){
+    const few=[p.A,p.B].some(id=>byId.get(id)?.count<5);
+    return h("article",{class:"pair"},info(p.A),info(p.B),
+      h("div",{class:"decision"},
+        undo?null:h("strong",{},(p.Score*100).toFixed(1)+"%"),
+        !undo&&few?h("span",{class:"muted"},"표본 5건 미만"):null,
+        h("button",{class:"btn"+(undo?"":" main"),disabled:linkBusy,onclick:()=>changeLink(p,undo)},undo?"연결 해제":"동일인")));
+  }
+  root.replaceChildren(h("h2",{},"분신술"),
+    h("p",{},"식별코드가 다르고 문체 유사도가 90% 이상인 계정을 비교합니다. 직접 확인한 경우에만 동일인으로 묶으세요."),
+    h("p",{class:"muted"},"문장 구조와 글버릇의 유사도를 반씩 반영합니다. 동일인일 확률을 뜻하지 않습니다. 짧거나 비슷한 문장만 있으면 점수가 높게 나올 수 있습니다."),
+    h("div",{class:"row twinSummary"},"식별코드 "+accounts.length+"개 · 비교 후보 "+pairs.length+"쌍 · 연결 "+links.length+"건"),
+    h("div",{role:"status"},linkBusy?"연결 정보를 반영하고 다시 학습하는 중입니다.":st.demo?"연습 자료에는 계정 정보가 없습니다.":st.error||""),
+    h("h2",{},"확인할 후보"),
+    pairs.length?h("div",{id:"matches"},pairs.map(p=>pairCard(p,false))):h("p",{class:"muted"},accounts.length<2?"서로 다른 식별코드가 두 개 이상 필요합니다.":"90% 이상인 미연결 계정이 없습니다."),
+    h("h2",{},"동일인으로 연결한 계정"),
+    links.length?h("div",{id:"confirmed"},links.map(p=>pairCard(p,true))):h("p",{class:"muted"},"아직 연결한 계정이 없습니다."),
+    h("h2",{},"계정과 닉네임 이력"),
+    h("p",{class:"muted"},"식별코드가 없는 글 "+legacy+"건은 기존 폴더 기준으로 유지합니다. 새 자료에는 @식별코드, @닉네임, @날짜를 적으세요. 날짜가 없거나 같으면 파일에서 마지막으로 읽은 이름을 우선합니다."),
+    h("div",{class:"people"},accounts.map(a=>h("article",{},accountInfo(a),h("div",{class:"muted"},"판별 후보 · "+a.person)))));
+}
+async function refreshAccounts(version){
+ const data=await api("/api/accounts");
+ if(version!==gen||data.gen!==version)return;
+ accountGen=version;
+ const i=data.index;
+ accounts=i.Accounts||[];pairs=i.Matches||[];links=i.Links||[];legacy=i.Legacy;
+ saveOptions();drawTwins();
+}
 
 async function drawPeople(){
   const P=$("#ppl");const l=st.self?await api("/api/profiles"):[];
   if(!l.length){P.replaceChildren(st.building?h("p",{},"자료를 읽고 있습니다."):noData());return}
   P.replaceChildren(h("p",{class:"muted",style:"margin:0 0 20px"},"인물마다 남들과 가장 다른 습관입니다. 숫자는 그 습관이 나올 자리에서 실제로 그렇게 쓴 비율입니다."),
-   h("div",{class:"people"},l.map(p=>h("article",{},h("h2",{},p.name),
+   h("div",{class:"people"},l.map(p=>h("article",{},h("h2",{},p.name),accountHistory(p.name),
     h("div",{class:"muted"},"글 "+p.texts+"건, "+p.chars.toLocaleString()+"자"+(p.test.n?". 기본 엔진 자가 시험 "+rate(p.test.acc)+" 정답":"")+(p.test.confused?", "+p.test.confused+"와(과) 가장 헷갈림":"")),
     p.traits&&p.traits.length?h("table",{style:"margin-top:8px"},h("thead",{},h("tr",{},h("th",{},"습관"),h("th",{class:"num"},"본인"),h("th",{class:"num"},"다른 후보"))),h("tbody",{},p.traits.map(t=>h("tr",{},h("td",{},t.habit," ",h("span",{class:"val"},t.value)),h("td",{class:"num"},h("b",{},rate(t.mine))),h("td",{class:"num"},rate(t.others)))))):h("p",{},"아직 뚜렷한 습관을 찾지 못했습니다. 글을 더 넣어야 합니다."),
     p.words&&p.words.length?h("p",{class:"words"},h("span",{class:"muted"},"자주 쓰는 말 "),p.words.join(", ")):null))));
@@ -308,7 +384,7 @@ async function poll(){
   const S=$("#stat");
   if(st.building)S.replaceChildren(h("span",{class:"busy"}),st.step);
   else S.textContent=(st.demo?"연습 중. ":"")+(st.people?"인물 "+st.people+"명, 글 "+st.texts.toLocaleString()+"건":"자료 없음")+((st.issues||[]).some(i=>i.level==="오류")?", 고칠 자료 있음":"");
-  if(st.gen!==gen){gen=st.gen;$("#names").replaceChildren(...(st.names||[]).map(n=>h("option",{value:n})));await judge();drawPeople();drawData()}
+  if(st.gen!==gen||accountGen!==gen){gen=st.gen;await refreshAccounts(gen);$("#names").replaceChildren(...(st.names||[]).map(n=>h("option",{value:n})));await judge();drawPeople();drawData()}
 }
 try{new EventSource("/api/alive?k="+encodeURIComponent(K))}catch(e){}
 drawRes();poll();setInterval(poll,1000);

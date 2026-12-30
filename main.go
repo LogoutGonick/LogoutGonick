@@ -83,6 +83,9 @@ func (a *app) signature() string {
 func (a *app) build(demo bool) {
 	a.buildMu.Lock()
 	defer a.buildMu.Unlock()
+	a.buildLocked(demo)
+}
+func (a *app) buildLocked(demo bool) {
 	sig := a.signature()
 	a.mu.Lock()
 	a.building, a.step, a.sig = true, "자료 폴더를 읽는 중", sig
@@ -175,6 +178,16 @@ func (a *app) handler() http.Handler {
 		}
 		writeJSON(w, out)
 	})
+	mux.HandleFunc("GET /api/accounts", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.RLock()
+		defer a.mu.RUnlock()
+		var index engine.AccountIndex
+		if !a.demo && a.corpus != nil {
+			index = a.corpus.Accounts
+		}
+		writeJSON(w, map[string]any{"gen": a.gen, "index": index})
+	})
+	mux.HandleFunc("POST /api/link", a.changeLink)
 	mux.HandleFunc("GET /api/profiles", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
 		defer a.mu.RUnlock()
@@ -216,15 +229,17 @@ func (a *app) handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/add", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
-			Name, Text string
-			Texts      []string
+			Name, Text, Code string
+			Texts            []string
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&q); err != nil {
 			fail(w, "내용을 읽지 못했습니다.")
 			return
 		}
+		a.buildMu.Lock()
+		defer a.buildMu.Unlock()
 		a.mu.RLock()
-		demo := a.demo
+		demo, c := a.demo, a.corpus
 		a.mu.RUnlock()
 		if demo {
 			fail(w, "연습 모드에서는 저장하지 않습니다. 내 자료로 돌아간 뒤 저장하십시오.")
@@ -233,11 +248,37 @@ func (a *app) handler() http.Handler {
 		if q.Texts == nil {
 			q.Texts = []string{q.Text}
 		}
-		if err := addTexts(a.dir, displayFolder(a.dir, q.Name), q.Texts); err != nil {
+		folder := displayFolder(a.dir, q.Name)
+		if c != nil {
+			var targets []*engine.Account
+			for _, ac := range c.Accounts.Accounts {
+				if ac.Person == q.Name {
+					targets = append(targets, ac)
+				}
+			}
+			if len(targets) == 1 && q.Code == "" {
+				q.Code = targets[0].Code
+			}
+			if len(targets) > 0 || q.Code != "" {
+				found := false
+				for _, ac := range targets {
+					if ac.Code == q.Code {
+						folder = ac.Folder
+						found = true
+						break
+					}
+				}
+				if !found {
+					fail(w, "저장할 계정을 선택하세요. 자료가 바뀌었다면 인물 이름도 다시 선택하세요.")
+					return
+				}
+			}
+		}
+		if err := saveTexts(a.dir, folder, q.Texts, q.Code); err != nil {
 			fail(w, err.Error())
 			return
 		}
-		a.build(false)
+		a.buildLocked(false)
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/open", func(w http.ResponseWriter, r *http.Request) {
@@ -274,7 +315,8 @@ func addText(dir, name, text string) error {
 	return addTexts(dir, name, []string{text})
 }
 
-func addTexts(dir, name string, texts []string) error {
+func addTexts(dir, name string, texts []string) error { return saveTexts(dir, name, texts, "") }
+func saveTexts(dir, name string, texts []string, code string) error {
 	name = strings.TrimSpace(name)
 	if err := checkName(name); err != nil {
 		return err
@@ -286,6 +328,9 @@ func addTexts(dir, name string, texts []string) error {
 			continue
 		}
 		b.WriteString("=====\n@날짜: " + time.Now().Format("2006-01-02") + "\n@출처: 프로그램에서 직접 저장\n")
+		if code != "" {
+			b.WriteString("@식별코드: " + code + "\n")
+		}
 		lines := strings.Split(text, "\n")
 		for i, l := range lines {
 			// 본문이 구분선이나 정보 줄로 오해되지 않도록 한 칸 띄운다.
@@ -450,26 +495,7 @@ func displayMap(dir string) map[string]string {
 	return names
 }
 func loadDisplayCorpus(dir string) (*engine.Corpus, error) {
-	c, err := engine.LoadCorpus(dir)
-	if err != nil {
-		return nil, err
-	}
-	names := displayMap(dir)
-	seen := map[string]bool{}
-	for i := range c.People {
-		p := &c.People[i]
-		if s, ok := names[p.Name]; ok {
-			if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\r\n\x00") {
-				return nil, fmt.Errorf("잘못된 표시 이름")
-			}
-			p.Name = s
-		}
-		if seen[p.Name] {
-			return nil, fmt.Errorf("표시 이름이 중복됩니다")
-		}
-		seen[p.Name] = true
-	}
-	return c, nil
+	return engine.LoadWithLabels(dir, displayMap(dir))
 }
 func displayFolder(dir, n string) string {
 	for folder, label := range displayMap(dir) {

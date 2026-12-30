@@ -37,8 +37,9 @@ type Issue struct {
 
 // Corpus 는 자료 폴더 전체다.
 type Corpus struct {
-	People []Person
-	Issues []Issue
+	Accounts AccountIndex
+	People   []Person
+	Issues   []Issue
 }
 
 var (
@@ -56,7 +57,7 @@ var (
 	}
 )
 
-var knownMeta = map[string]bool{"날짜": true, "출처": true, "종류": true, "메모": true, "thread_id": true}
+var knownMeta = map[string]bool{"날짜": true, "출처": true, "종류": true, "메모": true, "thread_id": true, "식별코드": true, "닉네임": true, "user_id": true, "nickname": true}
 
 const urlMark = "\uE000"
 
@@ -108,7 +109,7 @@ func ParseFile(s, file string) (texts []Text, issues []Issue) {
 					meta[m[1]] = strings.TrimSpace(m[2])
 					continue
 				}
-				issues = append(issues, Issue{"주의", fmt.Sprintf("%s %d번째 줄", file, i+1), "모르는 정보 줄 '@" + m[1] + "'이라 본문으로 읽었습니다. 쓸 수 있는 것은 @날짜 @출처 @종류 @메모 @thread_id입니다."})
+				issues = append(issues, Issue{"주의", fmt.Sprintf("%s %d번째 줄", file, i+1), "모르는 정보 줄 '@" + m[1] + "'이라 본문으로 읽었습니다. 쓸 수 있는 것은 @날짜 @출처 @종류 @메모 @thread_id @식별코드 @닉네임입니다."})
 			}
 			if strings.TrimSpace(l) == "" && len(body) == 0 {
 				continue
@@ -122,7 +123,9 @@ func ParseFile(s, file string) (texts []Text, issues []Issue) {
 }
 
 // LoadCorpus 는 자료 폴더를 읽고 점검한다. 구조: 폴더/인물이름/*.txt
-func LoadCorpus(root string) (*Corpus, error) {
+func LoadCorpus(root string) (*Corpus, error) { return LoadWithLabels(root, nil) }
+
+func LoadWithLabels(root string, labels map[string]string) (*Corpus, error) {
 	ents, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
@@ -192,6 +195,9 @@ func LoadCorpus(root string) (*Corpus, error) {
 		c.People = append(c.People, p)
 	}
 	sort.SliceStable(c.People, func(i, j int) bool { return c.People[i].Name < c.People[j].Name })
+	if err := c.indexAccounts(root, labels); err != nil {
+		return nil, err
+	}
 	c.check()
 	return c, nil
 }
