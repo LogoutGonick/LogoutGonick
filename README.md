@@ -1,12 +1,16 @@
 # 로갓고닉
 
-**로갓고닉 v1.4.0**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
+**로갓고닉 v1.4.1**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
 
 ## 다운로드와 실행
 
-- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.0/LogoutGonick-v1.4.0-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
-- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.0/LogoutGonick-v1.4.0-windows-x64.exe)를 원하는 위치에 저장하고 **자료 → 자료 폴더 연결**에서 기존 폴더를 지정하세요.
+- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.1/LogoutGonick-v1.4.1-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
+- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.1/LogoutGonick-v1.4.1-windows-x64.exe)를 원하는 위치에 저장하고 **자료 → 자료 폴더 연결**에서 기존 폴더를 지정하세요.
 - [최신 릴리스와 무결성 확인 파일](https://github.com/LogoutGonick/LogoutGonick/releases/latest)
+
+## 1.4.1 분석 필터
+
+본문과 댓글에서 유튜브·오픈카톡 링크, 일부 변형 주소와 동영상 삽입 태그를 기본으로 제외합니다. **자료 → 분석 필터 → 일반 영문도 제외하고 다시 학습**을 켜면 제품명에 포함된 영문자도 제외합니다. 학습 자료와 새 입력에 같은 설정을 적용하며 원문 파일과 계정 정보는 유지합니다.
 
 ## 1.4.0에서 달라진 점
 
@@ -15,7 +19,7 @@
 - 교차검증용 자료가 부족하면 1.3.0을 사용합니다. 재정렬 학습에는 각 모드의 학습 범위 안에 정답이 있는 검증 예시가 최소 30건 필요합니다. 독립된 묶음과 어휘도 충분해야 합니다.
 - 임베딩과 신경망은 로컬에서 다시 학습합니다. 학습 시간이 늘어날 수 있습니다. Python이나 별도 모델 다운로드는 필요 없습니다.
 
-## 1위 신뢰도별 실제 정답률
+## 1위 신뢰도별 실제 정답률 (1.4.0 기준)
 
 후보 **178명**을 대상으로 두 자료에서 각각 4,047건과 8,344건을 학습했습니다. 학습에서 제외한 **6,721건**(4,936건 + 1,785건)을 두 모드에 한 건씩 입력했습니다. 괄호는 **정답 수 / 해당 구간의 시험 수**입니다.
 

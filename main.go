@@ -28,9 +28,10 @@ const appName = "로갓고닉"
 var indexHTML []byte
 
 type app struct {
-	dir                  string // 자료 폴더
-	defaultDir, settings string
-	key                  string
+	dir                              string // 자료 폴더
+	defaultDir, settings, filterFile string
+	excludeLatin                     bool
+	key                              string
 
 	mu       sync.RWMutex
 	eng      *engine.Engine
@@ -95,8 +96,18 @@ func (a *app) buildLocked(demo bool) {
 	var err error
 	if demo {
 		c = exampleCorpus()
+		for i, p := range c.People {
+			texts := p.Texts[:0]
+			for _, t := range p.Texts {
+				t.Body = engine.AnalysisText(t.Body, a.excludeLatin)
+				if t.Body != "" {
+					texts = append(texts, t)
+				}
+			}
+			c.People[i].Texts = texts
+		}
 	} else {
-		c, err = loadDisplayCorpus(a.dir)
+		c, err = engine.LoadFiltered(a.dir, displayMap(a.dir), a.excludeLatin)
 	}
 	var e *engine.Engine
 	var pr []engine.Profile
@@ -164,10 +175,15 @@ func (a *app) handler() http.Handler {
 		a.mu.RLock()
 		defer a.mu.RUnlock()
 		out := map[string]any{"building": a.building, "step": a.step, "demo": a.demo, "error": a.errMsg, "gen": a.gen, "dir": a.dir, "defaultDir": a.defaultDir, "screens": a.conns.Load()}
+		out["excludeLatin"] = a.excludeLatin
 		if a.corpus != nil {
+			out["filtered"], out["skipped"] = a.corpus.Filtered, a.corpus.Skipped
 			n := 0
 			names := []string{}
 			for _, p := range a.corpus.People {
+				if len(p.Texts) == 0 {
+					continue
+				}
 				n += len(p.Texts)
 				names = append(names, p.Name)
 			}
@@ -214,7 +230,7 @@ func (a *app) handler() http.Handler {
 			return
 		}
 		a.mu.RLock()
-		e := a.eng
+		e, excludeLatin := a.eng, a.excludeLatin
 		a.mu.RUnlock()
 		if e == nil {
 			fail(w, "아직 비교할 인물 자료가 없습니다.")
@@ -227,7 +243,29 @@ func (a *app) handler() http.Handler {
 		if q.Texts == nil {
 			q.Texts = []string{q.Text}
 		}
-		writeJSON(w, e.Compare(q.Texts, q.Mode))
+		var texts []string
+		var slots []int
+		changed := false
+		for i, raw := range q.Texts {
+			t := engine.AnalysisText(raw, excludeLatin)
+			if t != engine.Normalize(raw) {
+				changed = true
+			}
+			if t != "" {
+				texts = append(texts, t)
+				slots = append(slots, i)
+			}
+		}
+		if len(texts) == 0 && changed {
+			fail(w, "링크와 제외 항목을 빼면 판별할 내용이 없습니다.")
+			return
+		}
+		result := e.Compare(texts, q.Mode)
+		if changed {
+			result.InputSlots = slots
+			result.Notes = append(result.Notes, fmt.Sprintf("필터 적용 후 %d개 입력칸을 분석했습니다. 원문은 그대로 유지됩니다.", len(texts)))
+		}
+		writeJSON(w, result)
 	})
 	mux.HandleFunc("POST /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		a.build(r.URL.Query().Get("on") == "1")
@@ -290,11 +328,44 @@ func (a *app) handler() http.Handler {
 				}
 			}
 		}
+		usable := false
+		for _, raw := range q.Texts {
+			if engine.AnalysisText(raw, a.excludeLatin) != "" {
+				usable = true
+				break
+			}
+		}
+		if !usable {
+			fail(w, "필터 적용 후 학습할 내용이 없어 저장하지 않았습니다.")
+			return
+		}
 		if err := saveTexts(a.dir, folder, q.Texts, q.Code); err != nil {
 			fail(w, err.Error())
 			return
 		}
 		a.buildLocked(false)
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/filter", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ ExcludeLatin *bool }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&q) != nil || q.ExcludeLatin == nil {
+			fail(w, "필터 설정을 확인하세요.")
+			return
+		}
+		a.buildMu.Lock()
+		defer a.buildMu.Unlock()
+		if err := remember(a.filterFile, fmt.Sprint(*q.ExcludeLatin)); err != nil {
+			fail(w, "필터 설정을 저장하지 못했습니다.")
+			return
+		}
+		a.mu.Lock()
+		a.excludeLatin = *q.ExcludeLatin
+		demo := a.demo
+		a.eng = nil
+		a.gen++
+		a.building = true
+		a.mu.Unlock()
+		a.buildLocked(demo)
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/folder", a.connectFolder)
@@ -401,7 +472,10 @@ func checkName(n string) error {
 
 // checkReport 는 자료를 넣은 AI 가 스스로 확인할 수 있는 점검 결과를 만든다.
 func checkReport(dir string) (string, bool) {
-	c, err := loadDisplayCorpus(dir)
+	return filteredReport(dir, false)
+}
+func filteredReport(dir string, excludeLatin bool) (string, bool) {
+	c, err := engine.LoadFiltered(dir, displayMap(dir), excludeLatin)
 	if err != nil {
 		return "결과: 실패\n자료 폴더를 열 수 없습니다: " + err.Error() + "\n", false
 	}
@@ -460,11 +534,14 @@ func main() {
 		*dir = remembered(settings, defaultDir)
 	}
 	var mkErr error
+	filterFile := filepath.Join(base, ".exclude-latin")
+	setting, _ := os.ReadFile(filterFile)
+	excludeLatin := string(setting) == "true"
 	if explicit || *dir == defaultDir {
 		mkErr = os.MkdirAll(*dir, 0755)
 	}
 	if *check {
-		s, ok := checkReport(*dir)
+		s, ok := filteredReport(*dir, excludeLatin)
 		out := filepath.Join(filepath.Dir(*dir), "점검결과.txt")
 		os.WriteFile(out, []byte(strings.ReplaceAll(s, "\n", "\r\n")), 0o644)
 		fmt.Print(s)
@@ -477,7 +554,7 @@ func main() {
 		alert("자료 폴더를 만들 수 없습니다.\n\n" + *dir + "\n\n프로그램을 바탕 화면이나 문서 폴더처럼 쓰기가 되는 곳으로 옮긴 뒤 다시 실행하십시오.")
 		return
 	}
-	a := &app{dir: *dir, key: *key, settings: settings, defaultDir: defaultDir}
+	a := &app{dir: *dir, key: *key, settings: settings, filterFile: filterFile, excludeLatin: excludeLatin, defaultDir: defaultDir}
 	if a.key == "" {
 		b := make([]byte, 16)
 		rand.Read(b)

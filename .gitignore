@@ -4,3 +4,4 @@ dist/
 /자료/
 nsmc*.json
 /.data-folder
+/.exclude-latin

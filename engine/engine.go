@@ -517,6 +517,7 @@ type RankEntry struct {
 	P    float64 `json:"p"`
 }
 type Result struct {
+	InputSlots []int       `json:"inputSlots,omitempty"`
 	Comparison *Comparison `json:"comparison,omitempty"`
 	Documents  int         `json:"documents,omitempty"`
 	Mode       Mode        `json:"mode"`

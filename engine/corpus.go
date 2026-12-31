@@ -37,9 +37,10 @@ type Issue struct {
 
 // Corpus 는 자료 폴더 전체다.
 type Corpus struct {
-	Accounts AccountIndex
-	People   []Person
-	Issues   []Issue
+	Filtered, Skipped int
+	Accounts          AccountIndex
+	People            []Person
+	Issues            []Issue
 }
 
 var (
@@ -126,6 +127,10 @@ func ParseFile(s, file string) (texts []Text, issues []Issue) {
 func LoadCorpus(root string) (*Corpus, error) { return LoadWithLabels(root, nil) }
 
 func LoadWithLabels(root string, labels map[string]string) (*Corpus, error) {
+	return LoadFiltered(root, labels, false)
+}
+
+func LoadFiltered(root string, labels map[string]string, excludeLatin bool) (*Corpus, error) {
 	ents, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
@@ -185,7 +190,18 @@ func LoadWithLabels(root string, labels map[string]string) (*Corpus, error) {
 			if len(ts) == 0 {
 				add("주의", rel, "읽을 글이 없습니다.")
 			}
-			p.Texts = append(p.Texts, ts...)
+			for _, t := range ts {
+				clean := AnalysisText(t.Body, excludeLatin)
+				if clean == "" {
+					c.Skipped++
+					continue
+				}
+				if clean != t.Body {
+					c.Filtered++
+				}
+				t.Body = clean
+				p.Texts = append(p.Texts, t)
+			}
 			c.Issues = append(c.Issues, is...)
 			return nil
 		})

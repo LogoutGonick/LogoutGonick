@@ -259,7 +259,7 @@ function comparisonPanel(){
   const panel=h("div",{id:"compare",role:"group","aria-label":"판별 방식별 1위 비교"});
   for(const original of [false,true]){
     const list=original?ref.ranking:last.cands,confidence=original?ref.confidence:last.confidence;
-    const label=original?"1.3.0":"A 방식 · 1.4.0";
+    const label=original?"1.3.0":"A 방식 · 1.4.1";
     panel.append(h("button",{class:"btn","aria-pressed":String(original===showOriginal),title:list[0].name,onclick:()=>{
       showOriginal=original;sel=list[0].name;drawRes()
     }},h("span",{class:"cap"},label),h("strong",{},"1위 "+list[0].name),
@@ -344,7 +344,7 @@ async function judge(){
   try{
     const r=await api("/api/analyze",{texts,mode:$("input[name=mode]:checked").value});
     if(my!==seq)return;
-    r.slots=items.map(t=>all.indexOf(t)+1);
+    r.slots=(r.inputSlots?r.inputSlots.map(i=>items[i]):items).map(t=>all.indexOf(t)+1);
     showOriginal=false;last=r;sel=r.cands&&r.cands.length?r.cands[0].name:null;drawRes();
   }catch(e){if(my===seq){last=null;$("#res").replaceChildren(h("p",{class:"note"},e.message))}}
 }
@@ -442,6 +442,15 @@ function drawData(){
   k.push(h("div",{class:"cap"},st.demo?"연습용 가상 인물을 보고 있습니다":"자료 폴더"));
   k.push(h("p",{class:"path"},st.dir||""));
   k.push(h("div",{class:"row"},h("button",{class:"btn main",onclick:chooseFolder},"자료 폴더 연결"),h("button",{class:"btn",onclick:openDir},"자료 폴더 열기"),h("button",{class:"btn",disabled:st.building,onclick:()=>demo(st.demo?0:1)},st.demo?"연습 끝내고 내 자료로 돌아가기":"가상 인물 5명으로 연습하기"),h("span",{class:"muted"},"폴더 내용이 바뀌면 몇 초 안에 스스로 다시 읽습니다.")));
+  k.push(h("h2",{},"분석 필터"),
+    h("p",{class:"muted"},"본문과 댓글에서 링크와 미디어 태그를 제외합니다. 원문, 닉네임과 식별코드는 유지됩니다."),
+    h("label",{class:"row"},h("input",{id:"excludeLatin",type:"checkbox",checked:st.excludeLatin,disabled:st.building,onchange:async e=>{
+      const box=e.target;box.disabled=true;
+      try{await api("/api/filter",{excludeLatin:box.checked});await poll()}
+      catch(err){box.checked=!box.checked;box.disabled=false;alert(err.message)}
+    }}),"일반 영문도 제외하고 다시 학습"),
+    h("p",{class:"muted"},"영문을 제외하면 제품명 속 알파벳도 빠집니다. 숫자와 한글은 유지됩니다. 설정은 다음 실행에도 적용됩니다."),
+    h("p",{},"필터 적용 "+(st.filtered||0)+"건 · 남은 내용이 없어 제외 "+(st.skipped||0)+"건"));
   if(st.advanced)k.push(h("p",{class:"muted"},"기본 판별 방식 · 문체 "+(st.advanced.style?"A":"1.3.0")+" / 실전 "+(st.advanced.practical?"A":"1.3.0")));
   if(st.error)k.push(h("p",{class:"note"},st.error+"."));
   if(s&&s.n){k.push(h("h2",{},"기본 엔진 자가 시험 (모드 적용 전)"),h("p",{},"가진 글의 일부를 숨기고 맞혀 본 결과, 1순위가 정답인 비율은 ",h("b",{},rate(s.acc)),", 3순위 안에 정답이 든 비율은 ",h("b",{},rate(s.top3)),"입니다. 아무나 찍으면 "+rate(s.chance)+"입니다."),
