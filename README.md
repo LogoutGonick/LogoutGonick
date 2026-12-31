@@ -1,16 +1,18 @@
 # 로갓고닉
 
-**로갓고닉 v1.4.1**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
+**로갓고닉 v1.4.2**은 짧은 한국어 글을 등록된 후보들의 글과 비교하는 Windows x64용 추리 게임 프로그램입니다. 학습과 판별은 PC에서 처리합니다.
 
 ## 다운로드와 실행
 
-- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.1/LogoutGonick-v1.4.1-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
-- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.1/LogoutGonick-v1.4.1-windows-x64.exe)를 원하는 위치에 저장하고 **자료 → 자료 폴더 연결**에서 기존 폴더를 지정하세요.
+- [Windows x64 배포 ZIP](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.2/LogoutGonick-v1.4.2-windows-x64.zip)을 풀고 `로갓고닉.exe`를 실행하세요. 예시 자료와 사용 설명서가 포함되어 있습니다.
+- 기존 사용자는 [단독 EXE](https://github.com/LogoutGonick/LogoutGonick/releases/download/v1.4.2/LogoutGonick-v1.4.2-windows-x64.exe)를 원하는 위치에 저장하고 **자료 → 자료 폴더 연결**에서 기존 폴더를 지정하세요.
 - [최신 릴리스와 무결성 확인 파일](https://github.com/LogoutGonick/LogoutGonick/releases/latest)
 
-## 1.4.1 분석 필터
+## 1.4.2 분석 필터와 영문 사용 패턴
 
-본문과 댓글에서 유튜브·오픈카톡 링크, 일부 변형 주소와 동영상 삽입 태그를 기본으로 제외합니다. **자료 → 분석 필터 → 일반 영문도 제외하고 다시 학습**을 켜면 제품명에 포함된 영문자도 제외합니다. 학습 자료와 새 입력에 같은 설정을 적용하며 원문 파일과 계정 정보는 유지합니다.
+기본 설정에서는 영단어를 그대로 분석하면서 **대소문자 배열, 띄어쓰기, 한글과 영문의 경계, 숫자를 섞어 쓰는 습관**도 별도로 학습합니다. 예를 들어 `ISO400`과 `iso 400`은 대소문자와 숫자 앞 공백이 달라 서로 다른 패턴으로 반영합니다. 패턴 점수의 가중치는 문체 판별에서 0.5, 실전 추정에서 0.1입니다.
+
+본문과 댓글에서 유튜브·오픈카톡 링크, 일부 변형 주소와 동영상 삽입 태그를 기본으로 제외합니다. **자료 → 분석 필터 → 일반 영문도 제외하고 다시 학습**을 켜면 제품명에 포함된 영문자도 제외하며 영문 패턴 점수는 적용하지 않습니다. 학습 자료와 새 입력에 같은 설정을 적용하며 원문 파일과 계정 정보는 유지합니다.
 
 ## 1.4.0에서 달라진 점
 

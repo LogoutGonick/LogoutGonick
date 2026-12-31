@@ -15,6 +15,7 @@ type Engine struct {
 	Counts    []int
 	Chars     []int
 	style     *styleIndex
+	latin     []latinProfile
 	v         *vocab
 	m         *model
 	w         []float64
@@ -154,6 +155,7 @@ func buildRanker(c *Corpus, progress func(string)) (*Engine, error) {
 			continue
 		}
 		a := len(e.Names)
+		e.latin = append(e.latin, newLatinProfile(p.Texts))
 		e.Names = append(e.Names, p.Name)
 		e.Counts = append(e.Counts, len(p.Texts))
 		n := 0
@@ -588,6 +590,7 @@ func (e *Engine) analyze(text string, mode Mode, detail bool) *Result {
 		p[a] = (1-floorMix)*p[a] + floorMix/float64(A)
 	}
 	style, prior := e.style.scores(original, p, mode)
+	e.addLatin(original, style, mode)
 	var styleMean, priorMean float64
 	for i := range p {
 		styleMean += style[i] / float64(A)

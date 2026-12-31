@@ -259,7 +259,7 @@ function comparisonPanel(){
   const panel=h("div",{id:"compare",role:"group","aria-label":"판별 방식별 1위 비교"});
   for(const original of [false,true]){
     const list=original?ref.ranking:last.cands,confidence=original?ref.confidence:last.confidence;
-    const label=original?"1.3.0":"A 방식 · 1.4.1";
+    const label=original?"1.3.0":"A 방식 · 1.4.2";
     panel.append(h("button",{class:"btn","aria-pressed":String(original===showOriginal),title:list[0].name,onclick:()=>{
       showOriginal=original;sel=list[0].name;drawRes()
     }},h("span",{class:"cap"},label),h("strong",{},"1위 "+list[0].name),
